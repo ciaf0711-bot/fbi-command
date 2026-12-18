@@ -1,0 +1,68 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FBI COMMAND</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ font-family:Arial,sans-serif;
+ background:#090909;
+ color:white;
+}
+header{
+ padding:25px;
+ display:flex;
+ justify-content:space-between;
+ align-items:center;
+ border-bottom:1px solid #a88732;
+}
+.logo{color:#e5bd50;font-weight:bold;font-size:22px}
+main{
+ min-height:80vh;
+ display:flex;
+ flex-direction:column;
+ align-items:center;
+ justify-content:center;
+ text-align:center;
+ padding:25px;
+ background:linear-gradient(#000b,#000d),
+ linear-gradient(135deg,#30240d,#080808);
+}
+h1{font-size:42px;color:#e5bd50}
+p{color:#ccc;line-height:1.7}
+button{
+ padding:15px 25px;
+ margin:10px;
+ border:1px solid #e5bd50;
+ background:#e5bd50;
+ color:#080808;
+ font-weight:bold;
+ border-radius:5px;
+}
+.secondary{background:transparent;color:#e5bd50}
+footer{text-align:center;padding:25px;color:#888}
+</style>
+</head>
+<body>
+<header>
+<div class="logo">FBI COMMAND</div>
+<div>ROLEPLAY SYSTEM</div>
+</header>
+<main>
+<h1>FEDERAL BUREAU</h1>
+<p>WELCOME TO FBI COMMAND<br>
+Official Roleplay Community Portal</p>
+<button onclick="location.href='https://discord.gg/ZXgfvPSNY'">
+JOIN OUR DISCORD
+</button>
+<button class="secondary" onclick="alert('System login will be available soon.')">
+SYSTEM LOGIN
+</button>
+</main>
+<footer>FBI COMMAND © 2026 | Independent RP Community</footer>
+</body>
+</html>
