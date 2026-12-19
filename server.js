@@ -82,8 +82,10 @@ const server = http.createServer(async (req, res) => {
   try {
     if (req.method === "GET" && requestUrl.pathname === "/") {
       const file = path.join(__dirname, "index.html");
+
       return fs.readFile(file, (err, content) => {
         if (err) return send(res, 500, { error: "تعذر تحميل الموقع" });
+
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-store"
@@ -111,6 +113,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const profile = await getProfile(data.user.id);
+
       if (!profile) {
         return send(res, 403, { error: "ملف العضو غير موجود" });
       }
@@ -137,6 +140,7 @@ const server = http.createServer(async (req, res) => {
       if (!owner) return send(res, 401, { error: "يلزم تسجيل الدخول" });
 
       const ownerProfile = await getProfile(owner.id);
+
       if (!ownerProfile || ownerProfile.role !== "OWNER") {
         return send(res, 403, { error: "هذه الصلاحية للمالك فقط" });
       }
@@ -150,21 +154,29 @@ const server = http.createServer(async (req, res) => {
       if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
         return send(res, 400, { error: "اسم المستخدم غير صالح" });
       }
+
       if (displayName.length < 2 || displayName.length > 60) {
         return send(res, 400, { error: "الاسم الظاهر غير صالح" });
       }
+
       if (password.length < 12) {
         return send(res, 400, { error: "كلمة المرور يجب أن تكون 12 حرفًا على الأقل" });
       }
+
       if (!["ADMIN", "SUPERVISOR", "AGENT"].includes(role)) {
         return send(res, 400, { error: "الرتبة غير مسموحة" });
       }
 
+      const email = username + "@fbi-command.local";
+
       const { data, error } = await admin.auth.admin.createUser({
-        email: username + "@fbi-command.local",
+        email,
         password,
         email_confirm: true,
-        user_metadata: { username, display_name: displayName }
+        user_metadata: {
+          username,
+          display_name: displayName
+        }
       });
 
       if (error || !data.user) {
@@ -172,6 +184,7 @@ const server = http.createServer(async (req, res) => {
       }
 
       const profile = await getProfile(data.user.id);
+
       if (!profile) {
         await admin.auth.admin.deleteUser(data.user.id);
         return send(res, 500, { error: "تعذر إنشاء ملف العضو" });
@@ -189,13 +202,17 @@ const server = http.createServer(async (req, res) => {
         return send(res, 500, { error: "تعذر تعيين صلاحية العضو" });
       }
 
-      return send(res, 201, { message: "تم إنشاء الحساب", user: updated });
+      return send(res, 201, {
+        message: "تم إنشاء الحساب",
+        user: updated
+      });
     }
 
     return send(res, 404, { error: "الصفحة غير موجودة" });
 
   } catch (error) {
     console.error("Request failed:", error.message);
+
     if (!res.headersSent) {
       return send(res, 500, { error: "حدث خطأ في الخادم" });
     }
