@@ -6,74 +6,307 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>FBI COMMAND</title>
 <style>
-:root{--bg:#090a0c;--panel:#111317;--gold:#d5ad55;--white:#f5f5f5;--muted:#92949a;--line:#282a2f}
+:root{
+  --bg:#050505;
+  --panel:#0b0b0b;
+  --panel2:#111111;
+  --white:#ffffff;
+  --muted:#999999;
+  --line:#252525;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--white);font-family:Tahoma,Arial,sans-serif}
-header{height:65px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 20px;background:#0d0f12;position:sticky;top:0;z-index:5}
-.brand{font-weight:bold;color:var(--gold);letter-spacing:1px}
-.header-info{font-size:12px;color:var(--muted)}
-.layout{display:flex;min-height:calc(100vh - 65px)}
-.sidebar{width:290px;flex-shrink:0;background:#0d0f12;border-left:1px solid var(--line);padding:15px;overflow-y:auto;height:calc(100vh - 65px);position:sticky;top:65px}
-.side-title{font-size:11px;color:var(--gold);padding:12px 8px;letter-spacing:1px}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--white);
+  font-family:Tahoma,Arial,sans-serif;
+}
+button,input,select{font:inherit}
+header{
+  height:66px;
+  background:#090909;
+  border-bottom:1px solid var(--line);
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:0 18px;
+  position:sticky;
+  top:0;
+  z-index:10;
+}
+.brand{
+  font-size:19px;
+  font-weight:bold;
+  color:white;
+  letter-spacing:1px;
+}
+.header-right{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.header-info,.userbar{
+  font-size:11px;
+  color:var(--muted);
+}
+.mobile-menu{
+  display:none;
+  background:#171717;
+  color:white;
+  border:1px solid var(--line);
+  padding:8px 12px;
+  border-radius:5px;
+}
+.layout{
+  display:flex;
+  min-height:calc(100vh - 66px);
+}
+.sidebar{
+  width:285px;
+  flex-shrink:0;
+  background:#090909;
+  border-left:1px solid var(--line);
+  padding:14px;
+  height:calc(100vh - 66px);
+  overflow-y:auto;
+  position:sticky;
+  top:66px;
+}
+.side-title{
+  font-size:11px;
+  color:#bdbdbd;
+  padding:13px 8px;
+}
 .group{margin-bottom:5px}
-.group-btn{width:100%;background:transparent;border:0;color:#eee;text-align:right;padding:12px 10px;font-size:13px;cursor:pointer;border-radius:5px;display:flex;justify-content:space-between}
-.group-btn:hover,.group-btn.active{background:#211d14;color:var(--gold)}
-.items{display:none;padding-right:12px;border-right:1px solid #51452c;margin:4px 8px 10px}
+.group-btn{
+  width:100%;
+  border:0;
+  background:transparent;
+  color:#eeeeee;
+  text-align:right;
+  padding:12px 10px;
+  border-radius:5px;
+  display:flex;
+  justify-content:space-between;
+  cursor:pointer;
+  font-size:13px;
+}
+.group-btn:hover,.group-btn.active{
+  background:#1a1a1a;
+  color:white;
+}
+.items{
+  display:none;
+  padding-right:12px;
+  border-right:1px solid #444;
+  margin:5px 8px 10px;
+}
 .items.open{display:block}
-.item{display:block;width:100%;background:none;border:0;color:#aeb0b6;text-align:right;padding:10px 8px;font-size:12px;cursor:pointer;border-radius:4px}
-.item:hover,.item.selected{color:var(--gold);background:#191817}
-main{flex:1;padding:25px;min-width:0}
-.welcome{padding:25px 0 28px;border-bottom:1px solid var(--line)}
-.eyebrow{font-size:11px;color:var(--gold);letter-spacing:2px}
-h1{font-size:28px;margin:12px 0;color:white}
-.welcome p{color:var(--muted);font-size:13px;line-height:2}
-.content{padding-top:25px}
-.content h2{font-size:21px;color:var(--gold);font-weight:500}
-.content p{font-size:13px;color:var(--muted);line-height:2}
-.rule{height:1px;background:var(--line);margin:20px 0}
-.empty{padding:24px 0;color:#aaa;font-size:13px;line-height:2}
-.footer{border-top:1px solid var(--line);padding:18px 0;margin-top:35px;color:#777;font-size:11px;line-height:2}
-.mobile-menu{display:none;background:none;border:1px solid var(--line);color:var(--gold);padding:7px 10px;border-radius:4px}
+.item{
+  display:block;
+  width:100%;
+  background:none;
+  border:0;
+  color:#aaaaaa;
+  text-align:right;
+  padding:10px 8px;
+  font-size:12px;
+  cursor:pointer;
+  border-radius:4px;
+}
+.item:hover,.item.selected{
+  color:white;
+  background:#191919;
+}
+main{
+  flex:1;
+  min-width:0;
+  padding:24px;
+}
+.welcome{
+  padding:22px 0;
+  border-bottom:1px solid var(--line);
+}
+.eyebrow{
+  font-size:11px;
+  color:#bdbdbd;
+  letter-spacing:2px;
+}
+h1{
+  font-size:27px;
+  margin:12px 0;
+}
+.welcome p,.description{
+  font-size:13px;
+  color:var(--muted);
+  line-height:2;
+}
+.content{padding-top:23px}
+.content h2{
+  font-size:20px;
+  color:white;
+  font-weight:500;
+}
+.rule{
+  height:1px;
+  background:var(--line);
+  margin:20px 0;
+}
+.empty{
+  font-size:13px;
+  color:#aaaaaa;
+  line-height:2;
+}
+.footer{
+  border-top:1px solid var(--line);
+  padding:18px 0;
+  margin-top:35px;
+  color:#777;
+  font-size:11px;
+  line-height:2;
+}
+.login-screen{
+  min-height:calc(100vh - 66px);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  padding:20px;
+}
+.login-card{
+  width:100%;
+  max-width:420px;
+  background:#0d0d0d;
+  border:1px solid #292929;
+  border-radius:9px;
+  padding:28px;
+  box-shadow:0 15px 60px #000;
+}
+.login-card h2{color:white;margin-top:0}
+.login-card p{
+  font-size:12px;
+  color:var(--muted);
+  line-height:2;
+}
+.field{margin:18px 0}
+.field label{
+  display:block;
+  font-size:12px;
+  color:#cccccc;
+  margin-bottom:8px;
+}
+.field input,.field select{
+  width:100%;
+  padding:13px;
+  background:#080808;
+  border:1px solid #303030;
+  border-radius:5px;
+  color:white;
+  outline:none;
+}
+.field input:focus,.field select:focus{
+  border-color:#888;
+}
+.primary{
+  width:100%;
+  padding:13px;
+  background:#eeeeee;
+  color:#080808;
+  border:0;
+  border-radius:5px;
+  cursor:pointer;
+  font-weight:bold;
+}
+.primary:disabled{opacity:.6}
+.message{
+  font-size:12px;
+  line-height:2;
+  margin-top:12px;
+  color:#ff9292;
+}
+.hidden{display:none!important}
+.logout{
+  background:#171717;
+  border:1px solid #333;
+  color:white;
+  padding:7px 10px;
+  border-radius:5px;
+  cursor:pointer;
+}
+.owner-form{max-width:520px}
 @media(max-width:760px){
-.mobile-menu{display:block}
-.sidebar{position:fixed;right:0;top:65px;z-index:4;transform:translateX(100%);transition:.25s;box-shadow:-10px 0 30px #0008}
-.sidebar.show{transform:translateX(0)}
-main{padding:20px 15px}
-h1{font-size:23px}
+  .mobile-menu{display:block}
+  .header-info{display:none}
+  .sidebar{
+    position:fixed;
+    right:0;
+    top:66px;
+    z-index:8;
+    transform:translateX(105%);
+    transition:.25s;
+    box-shadow:-10px 0 30px #0008;
+  }
+  .sidebar.show{transform:translateX(0)}
+  main{padding:18px 14px}
+  h1{font-size:22px}
 }
 </style>
 </head>
 <body>
+
 <header>
-<div class="brand">FBI COMMAND</div>
-<div class="header-info">نظام إدارة مجتمع المحاكاة</div>
-<button class="mobile-menu" onclick="toggleMenu()">☰ الأقسام</button>
+  <div class="brand">FBI COMMAND</div>
+  <div class="header-right">
+    <span class="header-info">ROLEPLAY MANAGEMENT SYSTEM</span>
+    <span class="userbar hidden" id="userbar"></span>
+    <button class="logout hidden" id="logoutBtn" onclick="logout()">خروج</button>
+    <button class="mobile-menu hidden" id="menuBtn" onclick="toggleMenu()">☰ الأقسام</button>
+  </div>
 </header>
-<div class="layout">
-<aside class="sidebar" id="sidebar">
-<div class="side-title">COMMAND CENTER — الإدارات</div>
-<div id="navigation"></div>
-</aside>
-<main>
-<section class="welcome">
-<div class="eyebrow">FEDERAL ROLEPLAY MANAGEMENT</div>
-<h1 id="pageTitle">مرحباً بك في FBI COMMAND</h1>
-<p id="pageDescription">منصة تنظيمية مستقلة لإدارة مجتمع المحاكاة ومتابعة الأقسام والسجلات والأنشطة.</p>
+
+<section class="login-screen" id="loginScreen">
+  <div class="login-card">
+    <h2>FBI COMMAND</h2>
+    <p>تسجيل الدخول إلى منصة إدارة مجتمع المحاكاة.</p>
+    <form id="loginForm">
+      <div class="field">
+        <label>اسم المستخدم</label>
+        <input id="username" autocomplete="username" required maxlength="24">
+      </div>
+      <div class="field">
+        <label>كلمة المرور</label>
+        <input id="password" type="password" autocomplete="current-password" required>
+      </div>
+      <button class="primary" id="loginButton">دخول النظام</button>
+      <div class="message" id="loginMessage"></div>
+    </form>
+  </div>
 </section>
-<section class="content">
-<h2 id="sectionTitle">لوحة القيادة</h2>
-<div class="rule"></div>
-<div class="empty" id="sectionContent">
-اختر قسمًا من القائمة الجانبية لعرض واجهته.<br>
-سيتم ربط وظائف الأقسام وقاعدة البيانات والصلاحيات في مراحل التطوير التالية.
+
+<div class="layout hidden" id="app">
+  <aside class="sidebar" id="sidebar">
+    <div class="side-title">COMMAND CENTER — الإدارات</div>
+    <div id="navigation"></div>
+  </aside>
+  <main>
+    <section class="welcome">
+      <div class="eyebrow">FEDERAL ROLEPLAY MANAGEMENT</div>
+      <h1 id="pageTitle">مرحباً بك في FBI COMMAND</h1>
+      <p id="pageDescription">منصة مستقلة لتنظيم مجتمع المحاكاة وإدارة أقسامه وسجلاته.</p>
+    </section>
+    <section class="content">
+      <h2 id="sectionTitle">لوحة القيادة</h2>
+      <div class="rule"></div>
+      <div class="empty" id="sectionContent">
+        اختر قسمًا من القائمة الجانبية.
+      </div>
+    </section>
+    <div class="footer">
+      FBI COMMAND — ROLEPLAY PROJECT<br>
+      مشروع محاكاة مستقل وغير تابع لمكتب التحقيقات الفيدرالي أو أي جهة حكومية.
+    </div>
+  </main>
 </div>
-</section>
-<div class="footer">
-FBI COMMAND — ROLEPLAY PROJECT<br>
-مشروع محاكاة مستقل وغير تابع لمكتب التحقيقات الفيدرالي أو الحكومة الأمريكية.
-</div>
-</main>
-</div>
+
 <script>
 const departments = [
 ["قيادة وإدارة",["لوحة القيادة","إدارة الأعضاء","إدارة الرتب","الصلاحيات","سجل القرارات"]],
@@ -92,40 +325,211 @@ const departments = [
 ["أدوات المالك",["إدارة الحسابات","إنشاء حساب عضو","تعليق الحسابات","سجل تسجيل الدخول","إعدادات الصلاحيات","النسخ الاحتياطي","إدارة النظام","سجل الأمان"]]
 ];
 
-const nav=document.getElementById("navigation");
-departments.forEach((department,index)=>{
-const group=document.createElement("div");
-group.className="group";
-const button=document.createElement("button");
-button.className="group-btn";
-button.innerHTML="<span>"+(index+1)+". "+department[0]+"</span><span>＋</span>";
-const items=document.createElement("div");
-items.className="items";
-button.onclick=()=>{
-items.classList.toggle("open");
-button.lastElementChild.textContent=items.classList.contains("open")?"−":"＋";
-};
-department[1].forEach(name=>{
-const item=document.createElement("button");
-item.className="item";
-item.textContent="›  "+name;
-item.onclick=()=>{
-document.querySelectorAll(".item").forEach(x=>x.classList.remove("selected"));
-item.classList.add("selected");
-document.getElementById("pageTitle").textContent=name;
-document.getElementById("sectionTitle").textContent=name;
-document.getElementById("pageDescription").textContent="قسم تابع لإدارة "+department[0];
-document.getElementById("sectionContent").textContent="واجهة "+name+" جاهزة للتصميم. سيتم إضافة النماذج والبيانات والصلاحيات الخاصة بهذا القسم في مرحلة الربط.";
-if(window.innerWidth<=760)document.getElementById("sidebar").classList.remove("show");
-};
-items.appendChild(item);
-});
-group.appendChild(button);
-group.appendChild(items);
-nav.appendChild(group);
-});
+let currentUser = null;
+let token = null;
+
+const $ = id => document.getElementById(id);
+
 function toggleMenu(){
-document.getElementById("sidebar").classList.toggle("show");
+  $("sidebar").classList.toggle("show");
+}
+
+function showLogin(message=""){
+  $("loginScreen").classList.remove("hidden");
+  $("app").classList.add("hidden");
+  $("userbar").classList.add("hidden");
+  $("logoutBtn").classList.add("hidden");
+  $("menuBtn").classList.add("hidden");
+  $("loginMessage").textContent = message;
+}
+
+function showApp(user){
+  currentUser = user;
+  $("loginScreen").classList.add("hidden");
+  $("app").classList.remove("hidden");
+  $("userbar").classList.remove("hidden");
+  $("logoutBtn").classList.remove("hidden");
+  $("menuBtn").classList.remove("hidden");
+  $("userbar").textContent = user.display_name + " — " + user.role;
+  buildNavigation();
+}
+
+async function api(url, options={}){
+  const headers = {
+    "Content-Type":"application/json",
+    ...(options.headers || {})
+  };
+  if(token) headers.Authorization = "Bearer " + token;
+
+  const response = await fetch(url,{...options,headers});
+  const data = await response.json().catch(()=>({error:"استجابة غير مفهومة"}));
+  if(!response.ok) throw new Error(data.error || "حدث خطأ");
+  return data;
+}
+
+$("loginForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+
+  const button = $("loginButton");
+  button.disabled = true;
+  button.textContent = "جارٍ التحقق...";
+  $("loginMessage").textContent = "";
+
+  try{
+    const result = await api("/api/login",{
+      method:"POST",
+      body:JSON.stringify({
+        username:$("username").value,
+        password:$("password").value
+      })
+    });
+
+    token = result.token;
+    showApp(result.user);
+  }catch(error){
+    $("loginMessage").textContent = error.message;
+  }finally{
+    button.disabled = false;
+    button.textContent = "دخول النظام";
+  }
+});
+
+function logout(){
+  token = null;
+  currentUser = null;
+  $("password").value = "";
+  showLogin("تم تسجيل الخروج.");
+}
+
+function allowed(section){
+  const role = currentUser?.role;
+
+  if(section === "أدوات المالك") return role === "OWNER";
+
+  if(["إدارة الأعضاء","إدارة الرتب","الصلاحيات","سجل القرارات"].includes(section)){
+    return ["OWNER","ADMIN"].includes(role);
+  }
+
+  if(["مراجعة التقارير","مراجعة الطلبات","تقييم الأقسام"].includes(section)){
+    return ["OWNER","ADMIN","SUPERVISOR"].includes(role);
+  }
+
+  return true;
+}
+
+function buildNavigation(){
+  const nav = $("navigation");
+  nav.innerHTML = "";
+
+  departments.forEach((department,index)=>{
+    const visible = department[1].filter(allowed);
+    if(!visible.length) return;
+
+    const group = document.createElement("div");
+    group.className = "group";
+
+    const button = document.createElement("button");
+    button.className = "group-btn";
+    button.innerHTML =
+      "<span>"+(index+1)+". "+department[0]+"</span><span>＋</span>";
+
+    const items = document.createElement("div");
+    items.className = "items";
+
+    button.onclick = ()=>{
+      items.classList.toggle("open");
+      button.lastElementChild.textContent =
+        items.classList.contains("open") ? "−" : "＋";
+    };
+
+    visible.forEach(name=>{
+      const item = document.createElement("button");
+      item.className = "item";
+      item.textContent = "›  " + name;
+
+      item.onclick = ()=>{
+        document.querySelectorAll(".item").forEach(x=>x.classList.remove("selected"));
+        item.classList.add("selected");
+
+        $("pageTitle").textContent = name;
+        $("sectionTitle").textContent = name;
+        $("pageDescription").textContent = "قسم تابع لإدارة " + department[0];
+
+        renderSection(name);
+
+        if(innerWidth <= 760){
+          $("sidebar").classList.remove("show");
+        }
+      };
+
+      items.appendChild(item);
+    });
+
+    group.append(button,items);
+    nav.appendChild(group);
+  });
+}
+
+function renderSection(name){
+  if(name === "إنشاء حساب عضو" && currentUser.role === "OWNER"){
+    $("sectionContent").innerHTML = `
+      <form class="owner-form" id="createUserForm">
+        <div class="field">
+          <label>اسم المستخدم</label>
+          <input id="newUsername" required minlength="3" maxlength="24">
+        </div>
+        <div class="field">
+          <label>الاسم الظاهر</label>
+          <input id="newDisplayName" required maxlength="60">
+        </div>
+        <div class="field">
+          <label>كلمة مرور مؤقتة جديدة</label>
+          <input id="newPassword" type="password" required minlength="12" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label>الصلاحية</label>
+          <select id="newRole">
+            <option value="AGENT">AGENT — عضو</option>
+            <option value="SUPERVISOR">SUPERVISOR — مشرف</option>
+            <option value="ADMIN">ADMIN — إداري</option>
+          </select>
+        </div>
+        <button class="primary">إنشاء الحساب</button>
+        <div class="message" id="createMessage"></div>
+      </form>`;
+
+    $("createUserForm").onsubmit = createUser;
+    return;
+  }
+
+  $("sectionContent").textContent =
+    "هذا القسم ضمن مخطط FBI COMMAND. لم يتم ربط وظائفه وقاعدة بياناته بعد. ستتم إضافة النماذج والحفظ والتحقق من الصلاحيات في مراحل التطوير القادمة.";
+}
+
+async function createUser(event){
+  event.preventDefault();
+
+  const message = $("createMessage");
+  message.textContent = "جارٍ إنشاء الحساب...";
+
+  try{
+    const result = await api("/api/admin/users",{
+      method:"POST",
+      body:JSON.stringify({
+        username:$("newUsername").value,
+        display_name:$("newDisplayName").value,
+        password:$("newPassword").value,
+        role:$("newRole").value
+      })
+    });
+
+    message.style.color = "#a5e6b8";
+    message.textContent = "تم إنشاء حساب: " + result.user.username;
+    $("createUserForm").reset();
+  }catch(error){
+    message.style.color = "#ff9292";
+    message.textContent = error.message;
+  }
 }
 </script>
 </body>
