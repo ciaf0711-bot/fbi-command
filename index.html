@@ -1,68 +1,325 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ar" dir="rtl">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FBI COMMAND</title>
+<meta name="theme-color" content="#090b0f">
+<title>FBI COMMAND | RP</title>
+
 <style>
-*{box-sizing:border-box}
-body{
- margin:0;
- font-family:Arial,sans-serif;
- background:#090909;
- color:white;
+:root {
+  --gold: #d6ad45;
+  --bg: #090b0f;
+  --panel: #151922;
+  --text: #f5f5f5;
+  --muted: #a5a9b2;
 }
-header{
- padding:25px;
- display:flex;
- justify-content:space-between;
- align-items:center;
- border-bottom:1px solid #a88732;
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
 }
-.logo{color:#e5bd50;font-weight:bold;font-size:22px}
-main{
- min-height:80vh;
- display:flex;
- flex-direction:column;
- align-items:center;
- justify-content:center;
- text-align:center;
- padding:25px;
- background:linear-gradient(#000b,#000d),
- linear-gradient(135deg,#30240d,#080808);
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  flex-wrap: wrap;
+  padding: 20px 6%;
+  border-bottom: 1px solid #292d35;
 }
-h1{font-size:42px;color:#e5bd50}
-p{color:#ccc;line-height:1.7}
-button{
- padding:15px 25px;
- margin:10px;
- border:1px solid #e5bd50;
- background:#e5bd50;
- color:#080808;
- font-weight:bold;
- border-radius:5px;
+.logo { color: var(--gold); font-size: 23px; font-weight: bold; }
+nav { display: flex; gap: 16px; flex-wrap: wrap; }
+nav a { color: white; text-decoration: none; }
+nav a:hover { color: var(--gold); }
+button {
+  cursor: pointer;
+  border: 0;
+  border-radius: 7px;
+  padding: 12px 20px;
+  font-weight: bold;
+  font-size: 14px;
 }
-.secondary{background:transparent;color:#e5bd50}
-footer{text-align:center;padding:25px;color:#888}
+.gold { background: var(--gold); color: #111; }
+.outline {
+  background: transparent;
+  color: var(--gold);
+  border: 1px solid var(--gold);
+}
+.hero {
+  min-height: 430px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 50px 20px;
+  background: radial-gradient(circle, #302718, #101116 55%, #090b0f);
+}
+.eyebrow { color: var(--gold); letter-spacing: 4px; }
+h1 { font-size: clamp(38px, 8vw, 65px); margin: 20px 0; }
+.hero p {
+  color: var(--muted);
+  line-height: 2;
+  max-width: 600px;
+}
+.actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 20px;
+}
+section { padding: 50px 6%; }
+.section-title {
+  color: var(--gold);
+  text-align: center;
+  margin-bottom: 30px;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 18px;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid #292d35;
+  padding: 24px;
+  border-radius: 12px;
+  text-align: center;
+}
+.card h3 { color: var(--gold); }
+.card p { color: var(--muted); line-height: 1.8; }
+footer {
+  text-align: center;
+  padding: 25px;
+  border-top: 1px solid #292d35;
+  color: var(--muted);
+}
+.modal {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(0,0,0,.85);
+  justify-content: center;
+  align-items: center;
+  padding: 18px;
+}
+.modal-box {
+  position: relative;
+  background: var(--panel);
+  border: 1px solid var(--gold);
+  border-radius: 12px;
+  width: 100%;
+  max-width: 390px;
+  padding: 28px;
+}
+.close {
+  position: absolute;
+  left: 12px;
+  top: 10px;
+  background: transparent;
+  color: white;
+  font-size: 25px;
+  padding: 5px 10px;
+}
+.modal-box h2 { color: var(--gold); text-align: center; }
+.modal-box label { display: block; margin: 15px 0 7px; }
+.modal-box input {
+  width: 100%;
+  padding: 13px;
+  border-radius: 6px;
+  border: 1px solid #414653;
+  background: #0b0e14;
+  color: white;
+}
+.modal-box form button { width: 100%; margin-top: 20px; }
+.message { text-align: center; color: var(--gold); line-height: 1.8; }
+.dashboard { display: none; padding: 35px 6%; }
+.dash-nav { display: flex; gap: 10px; flex-wrap: wrap; margin: 25px 0; }
+.dash-nav button { background: #242a35; color: white; }
+.dash-nav button.active { background: var(--gold); color: #111; }
+.dash-content {
+  background: var(--panel);
+  padding: 25px;
+  border-radius: 10px;
+  min-height: 150px;
+  line-height: 1.9;
+}
+.notice { color: var(--muted); font-size: 12px; line-height: 1.8; }
+@media(max-width:600px) {
+  header { justify-content: center; }
+  nav { justify-content: center; }
+}
 </style>
 </head>
+
 <body>
+
 <header>
-<div class="logo">FBI COMMAND</div>
-<div>ROLEPLAY SYSTEM</div>
+  <div class="logo">FBI COMMAND</div>
+  <nav>
+    <a href="#home">الرئيسية</a>
+    <a href="#about">عن النظام</a>
+    <a href="#divisions">الأقسام</a>
+    <a href="#contact">التواصل</a>
+  </nav>
+  <button class="outline" type="button" onclick="openLogin()">دخول النظام</button>
 </header>
-<main>
-<h1>FEDERAL BUREAU</h1>
-<p>WELCOME TO FBI COMMAND<br>
-Official Roleplay Community Portal</p>
-<button onclick="location.href='https://discord.gg/ZXgfvPSNY'">
-JOIN OUR DISCORD
-</button>
-<button class="secondary" onclick="alert('System login will be available soon.')">
-SYSTEM LOGIN
-</button>
+
+<main id="mainSite">
+
+<section class="hero" id="home">
+  <div class="eyebrow">FEDERAL ROLEPLAY SYSTEM</div>
+  <h1>FBI COMMAND</h1>
+  <p>بوابة تنظيمية لمجتمع المحاكاة لإدارة الأعضاء والأقسام والتقارير والتعاميم.</p>
+  <div class="actions">
+    <button class="gold" type="button" onclick="openLogin()">دخول النظام</button>
+    <a href="https://discord.gg/ZXgfvPSNY" target="_blank" rel="noopener noreferrer">
+      <button class="outline" type="button">دخول الديسكورد</button>
+    </a>
+  </div>
+</section>
+
+<section id="about">
+  <h2 class="section-title">عن النظام</h2>
+  <div class="cards">
+    <div class="card">
+      <h3>إدارة الأعضاء</h3>
+      <p>واجهة لتنظيم بيانات أعضاء المجتمع.</p>
+    </div>
+    <div class="card">
+      <h3>إدارة الرتب</h3>
+      <p>عرض الهيكل الإداري والرتب.</p>
+    </div>
+    <div class="card">
+      <h3>التقارير</h3>
+      <p>مساحة مخصصة للتقارير والمتابعة.</p>
+    </div>
+  </div>
+</section>
+
+<section id="divisions">
+  <h2 class="section-title">الأقسام</h2>
+  <div class="cards">
+    <div class="card"><h3>الإدارة</h3><p>التنظيم والمتابعة.</p></div>
+    <div class="card"><h3>العمليات</h3><p>تنظيم أنشطة المحاكاة.</p></div>
+    <div class="card"><h3>التدريب</h3><p>متابعة البرامج التدريبية.</p></div>
+  </div>
+</section>
+
+<section id="contact">
+  <h2 class="section-title">التواصل</h2>
+  <div class="card">
+    <p>انضم إلى مجتمع المحاكاة عبر ديسكورد.</p>
+    <a href="https://discord.gg/ZXgfvPSNY" target="_blank" rel="noopener noreferrer">
+      <button class="gold" type="button">JOIN DISCORD</button>
+    </a>
+  </div>
+</section>
+
 </main>
-<footer>FBI COMMAND © 2026 | Independent RP Community</footer>
+
+<section class="dashboard" id="dashboard">
+  <h2 style="color:var(--gold)">لوحة التحكم</h2>
+  <p>مرحباً بك في FBI COMMAND</p>
+
+  <div class="dash-nav">
+    <button class="active" type="button" onclick="showTab('overview',this)">الرئيسية</button>
+    <button type="button" onclick="showTab('members',this)">الأعضاء</button>
+    <button type="button" onclick="showTab('ranks',this)">الرتب</button>
+    <button type="button" onclick="showTab('reports',this)">التقارير</button>
+    <button type="button" onclick="showTab('announcements',this)">التعاميم</button>
+  </div>
+
+  <div class="dash-content" id="dashContent">
+    <h3>مرحباً بك</h3>
+    <p>لوحة التحكم التجريبية.</p>
+  </div>
+
+  <button class="outline" type="button" onclick="logout()">تسجيل الخروج</button>
+</section>
+
+<div class="modal" id="loginModal" onclick="outsideClose(event)">
+  <div class="modal-box">
+    <button class="close" type="button" onclick="closeLogin()" aria-label="إغلاق">×</button>
+    <h2>تسجيل الدخول</h2>
+
+    <form id="loginForm">
+      <label for="username">اسم المستخدم</label>
+      <input id="username" type="text" placeholder="اسم المستخدم" required>
+
+      <label for="password">كلمة المرور</label>
+      <input id="password" type="password" placeholder="كلمة المرور" required>
+
+      <button class="gold" type="submit">دخول</button>
+    </form>
+
+    <p class="message" id="loginMessage"></p>
+    <p class="notice">نظام الدخول يحتاج إلى ربط خادم مصادقة آمن لتفعيل الحسابات.</p>
+  </div>
+</div>
+
+<footer>
+  FBI COMMAND | ROLEPLAY COMMUNITY
+  <p class="notice">مشروع محاكاة مستقل وغير تابع لمكتب التحقيقات الفيدرالي أو الحكومة الأمريكية.</p>
+</footer>
+
+<script>
+const modal = document.getElementById("loginModal");
+const loginForm = document.getElementById("loginForm");
+const loginMessage = document.getElementById("loginMessage");
+
+function openLogin() {
+  modal.style.display = "flex";
+  loginMessage.textContent = "";
+}
+
+function closeLogin() {
+  modal.style.display = "none";
+}
+
+function outsideClose(event) {
+  if (event.target === modal) {
+    closeLogin();
+  }
+}
+
+loginForm.addEventListener("submit", function(event) {
+  event.preventDefault();
+  loginMessage.textContent =
+    "واجهة الدخول جاهزة، لكن يلزم ربط نظام مصادقة آمن لتفعيل الحسابات.";
+});
+
+function showTab(tab, button) {
+  const pages = {
+    overview: "<h3>الرئيسية</h3><p>مرحباً بك في لوحة التحكم.</p>",
+    members: "<h3>الأعضاء</h3><p>إدارة الأعضاء تحتاج إلى قاعدة بيانات.</p>",
+    ranks: "<h3>الرتب</h3><p>إدارة الرتب تحتاج إلى قاعدة بيانات وصلاحيات.</p>",
+    reports: "<h3>التقارير</h3><p>نظام التقارير قيد التجهيز.</p>",
+    announcements: "<h3>التعاميم</h3><p>نظام التعاميم قيد التجهيز.</p>"
+  };
+
+  document.getElementById("dashContent").innerHTML =
+    pages[tab] || pages.overview;
+
+  document.querySelectorAll(".dash-nav button").forEach(function(item) {
+    item.classList.remove("active");
+  });
+
+  button.classList.add("active");
+}
+
+function logout() {
+  document.getElementById("dashboard").style.display = "none";
+  document.getElementById("mainSite").style.display = "block";
+  window.scrollTo(0, 0);
+}
+</script>
+
 </body>
 </html>
