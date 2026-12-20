@@ -1,12 +1,16 @@
-
 {
-  "name": "fbi-command",
-  "version": "1.0.0",
+  "name": "fbi-command-national-control",
+  "version": "3.1.0",
   "private": true,
+  "description": "FBI Command Roleplay Administration System",
+  "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
+  "engines": {
+    "node": ">=18"
+  },
   "dependencies": {
-    "@supabase/supabase-js": "^2.57.0"
+    "@supabase/supabase-js": "^2.49.1"
   }
 }
