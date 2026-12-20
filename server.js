@@ -23,7 +23,8 @@ if (!SUPABASE_URL || !PUBLIC_KEY || !SECRET_KEY) {
 const authClient = createClient(SUPABASE_URL, PUBLIC_KEY, {
   auth: {
     persistSession: false,
-    autoRefreshToken: false
+    autoRefreshToken: false,
+    flowType: "pkce"
   }
 });
 
@@ -226,7 +227,7 @@ const server = http.createServer(async (req, res) => {
 
   try {
 
-    // الصفحة الرئيسية وصفحة استعادة كلمة المرور
+    // الصفحة الرئيسية وصفحة الاستعادة
     if (
       req.method === "GET" &&
       (route === "/" || route === "/reset-password")
@@ -254,11 +255,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         status: "online",
         system: "FBI COMMAND",
-        version: "2.1.0"
+        version: "2.2.0"
       });
     }
 
-    // طلب استعادة كلمة المرور
+    // إرسال رسالة استعادة كلمة المرور
     if (
       req.method === "POST" &&
       route === "/api/password/recovery"
@@ -277,9 +278,12 @@ const server = http.createServer(async (req, res) => {
         .trim()
         .toLowerCase();
 
+      const genericMessage =
+        "إذا كان الحساب موجودًا فستصلك رسالة استعادة.";
+
       if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
         return send(res, 200, {
-          message: "إذا كان الحساب موجودًا فستصلك رسالة استعادة."
+          message: genericMessage
         });
       }
 
@@ -304,13 +308,50 @@ const server = http.createServer(async (req, res) => {
             });
 
           if (error) {
-            console.error("Recovery email error:", error.message);
+            console.error(
+              "Recovery email error:",
+              error.message
+            );
           }
         }
       }
 
       return send(res, 200, {
-        message: "إذا كان الحساب موجودًا فستصلك رسالة استعادة."
+        message: genericMessage
+      });
+    }
+
+    // تبادل رمز الاستعادة عن طريق PKCE
+    if (
+      req.method === "POST" &&
+      route === "/api/password/exchange"
+    ) {
+      const body = await readBody(req);
+
+      const code = String(body.code || "").trim();
+
+      if (!code || code.length > 4096) {
+        return send(res, 400, {
+          error: "رابط الاستعادة غير صالح."
+        });
+      }
+
+      const { data, error } =
+        await authClient.auth.exchangeCodeForSession(code);
+
+      if (error || !data.session) {
+        console.error(
+          "Recovery exchange error:",
+          error?.message || "No session returned"
+        );
+
+        return send(res, 401, {
+          error: "تعذر التحقق من رابط الاستعادة. اطلب رابطًا جديدًا."
+        });
+      }
+
+      return send(res, 200, {
+        access_token: data.session.access_token
       });
     }
 
@@ -342,7 +383,6 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      // التحقق من رمز Supabase قبل تغيير كلمة المرور
       const { data: authData, error: authError } =
         await admin.auth.getUser(accessToken);
 
@@ -361,7 +401,10 @@ const server = http.createServer(async (req, res) => {
         );
 
       if (updateError) {
-        console.error("Password update error:", updateError.message);
+        console.error(
+          "Password update error:",
+          updateError.message
+        );
 
         return send(res, 400, {
           error: "تعذر تحديث كلمة المرور."
@@ -490,7 +533,7 @@ const server = http.createServer(async (req, res) => {
 
       return send(res, 200, {
         system: "FBI COMMAND",
-        version: "2.1.0",
+        version: "2.2.0",
         founder: "Turki Saud Alzahrani",
         statistics: {
           totalMembers,
@@ -629,7 +672,6 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // مسار غير موجود
     return send(res, 404, {
       error: "الصفحة غير موجودة"
     });
@@ -646,5 +688,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("FBI COMMAND v2.1.0 running on port " + PORT);
+  console.log("FBI COMMAND v2.2.0 running on port " + PORT);
 });
