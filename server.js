@@ -1,6 +1,8 @@
+
 const http = require("http");
 const fs = require("fs");
 const path = require("path");
+const crypto = require("crypto");
 const { createClient } = require("@supabase/supabase-js");
 
 const PORT = process.env.PORT || 3000;
@@ -12,6 +14,11 @@ const SUPABASE_PUBLIC_KEY =
 
 const SUPABASE_SERVICE_ROLE_KEY =
     process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+const OWNER_RESET_KEY = process.env.OWNER_RESET_KEY;
+
+const OWNER_USERNAME = "edward.mark";
+const OWNER_ID = "85ee45f5-6794-4be1-8744-bfc73a13f246";
 
 if (!SUPABASE_URL || !SUPABASE_PUBLIC_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Missing Supabase environment variables.");
@@ -72,6 +79,7 @@ function readBody(req) {
 
             if (body.length > 1000000) {
                 reject(new Error("Request is too large."));
+                req.destroy();
             }
         });
 
@@ -87,10 +95,23 @@ function readBody(req) {
     });
 }
 
+function secureKeyMatch(provided, saved) {
+    if (!provided || !saved) return false;
+
+    const a = Buffer.from(String(provided));
+    const b = Buffer.from(String(saved));
+
+    if (a.length !== b.length) return false;
+
+    return crypto.timingSafeEqual(a, b);
+}
+
+// active is intentionally omitted because the current profiles
+// table does not contain that column.
 async function getProfile(userId) {
     const { data, error } = await admin
         .from("profiles")
-        .select("id,username,display_name,role,active,avatar_url")
+        .select("id,username,display_name,role,avatar_url")
         .eq("id", userId)
         .maybeSingle();
 
@@ -121,7 +142,7 @@ async function authenticate(req) {
 
     const profile = await getProfile(data.user.id);
 
-    if (!profile || profile.active === false) {
+    if (!profile) {
         throw Object.assign(
             new Error("Account unavailable."),
             { status: 403 }
@@ -132,12 +153,16 @@ async function authenticate(req) {
 }
 
 async function logActivity(user, action, details = "") {
-    await admin.from("activity_logs").insert({
+    const { error } = await admin.from("activity_logs").insert({
         user_id: user.id,
         username: user.username,
         action,
         details
     });
+
+    if (error) {
+        console.error("ACTIVITY LOG ERROR:", error.message);
+    }
 }
 
 async function getRows(table) {
@@ -207,14 +232,16 @@ async function handler(req, res) {
     const url = new URL(req.url, "http://localhost");
     const route = url.pathname;
 
+    // Health check
     if (req.method === "GET" && route === "/api/health") {
         return send(res, 200, {
             status: "online",
             system: "FBI COMMAND — NATIONAL CONTROL",
-            version: "3.1.0"
+            version: "3.2.0"
         });
     }
 
+    // Main page
     if (req.method === "GET" && route === "/") {
         res.writeHead(200, {
             "Content-Type": "text/html; charset=utf-8"
@@ -223,6 +250,99 @@ async function handler(req, res) {
         return fs.createReadStream(
             path.join(__dirname, "index.html")
         ).pipe(res);
+    }
+
+    // OWNER password reset
+    // Keep OWNER_RESET_KEY private and remove it from Railway
+    // immediately after a successful password reset.
+    if (
+        req.method === "POST" &&
+        route === "/api/owner/reset-password"
+    ) {
+        if (!OWNER_RESET_KEY) {
+            return send(res, 503, {
+                error: "Password reset is not configured."
+            });
+        }
+
+        const body = await readBody(req);
+
+        if (!secureKeyMatch(body.reset_key, OWNER_RESET_KEY)) {
+            return send(res, 403, {
+                error: "Invalid reset key."
+            });
+        }
+
+        const password = String(body.password || "");
+
+        if (password.length < 12 || password.length > 128) {
+            return send(res, 400, {
+                error: "Password must be between 12 and 128 characters."
+            });
+        }
+
+        const { data: profile, error: profileError } = await admin
+            .from("profiles")
+            .select("id,username,display_name,role")
+            .eq("id", OWNER_ID)
+            .maybeSingle();
+
+        if (
+            profileError ||
+            !profile ||
+            profile.username !== OWNER_USERNAME ||
+            profile.role !== "OWNER"
+        ) {
+            console.error(
+                "OWNER RESET PROFILE ERROR:",
+                profileError?.message || "Owner profile not found."
+            );
+
+            return send(res, 404, {
+                error: "OWNER account not found."
+            });
+        }
+
+        const { data: authData, error: authLookupError } =
+            await admin.auth.admin.getUserById(OWNER_ID);
+
+        if (authLookupError || !authData.user) {
+            console.error(
+                "OWNER AUTH LOOKUP ERROR:",
+                authLookupError?.message || "Auth user not found."
+            );
+
+            return send(res, 404, {
+                error: "OWNER authentication account not found."
+            });
+        }
+
+        const { error: updateError } =
+            await admin.auth.admin.updateUserById(OWNER_ID, {
+                password
+            });
+
+        if (updateError) {
+            console.error(
+                "OWNER PASSWORD RESET ERROR:",
+                updateError.message
+            );
+
+            return send(res, 500, {
+                error: "Password update failed."
+            });
+        }
+
+        await logActivity(
+            profile,
+            "OWNER_PASSWORD_RESET",
+            "OWNER password updated"
+        );
+
+        return send(res, 200, {
+            success: true,
+            message: "OWNER password updated successfully."
+        });
     }
 
     // Username-based login
@@ -243,15 +363,22 @@ async function handler(req, res) {
 
         const { data: profile, error: profileError } = await admin
             .from("profiles")
-            .select("*")
+            .select("id,username,display_name,role,avatar_url")
             .ilike("username", username)
             .maybeSingle();
 
-        if (
-            profileError ||
-            !profile ||
-            profile.active === false
-        ) {
+        if (profileError) {
+            console.error(
+                "LOGIN PROFILE ERROR:",
+                profileError.message
+            );
+
+            return send(res, 500, {
+                error: "Unable to verify account. Check server logs."
+            });
+        }
+
+        if (!profile) {
             return send(res, 401, {
                 error: "Invalid username or password."
             });
@@ -261,6 +388,11 @@ async function handler(req, res) {
             await admin.auth.admin.getUserById(profile.id);
 
         if (authError || !authData.user?.email) {
+            console.error(
+                "LOGIN AUTH USER ERROR:",
+                authError?.message || "Auth user or email not found."
+            );
+
             return send(res, 401, {
                 error: "Account authentication record not found."
             });
@@ -273,6 +405,11 @@ async function handler(req, res) {
             });
 
         if (loginError || !loginData.session) {
+            console.error(
+                "LOGIN AUTH ERROR:",
+                loginError?.message || "No session returned."
+            );
+
             return send(res, 401, {
                 error: "Invalid username or password."
             });
@@ -329,6 +466,7 @@ async function handler(req, res) {
 
     if (req.method === "GET" && resources[route]) {
         const config = resources[route];
+
         return send(res, 200, {
             items: await getRows(config.table)
         });
@@ -382,12 +520,14 @@ async function handler(req, res) {
 
         const { data, error } = await admin
             .from("profiles")
-            .select("id,username,display_name,role,active")
+            .select("id,username,display_name,role")
             .order("username");
 
         if (error) throw error;
 
-        return send(res, 200, { users: data || [] });
+        return send(res, 200, {
+            users: data || []
+        });
     }
 
     if (req.method === "POST" && route === "/api/admin/users") {
@@ -440,8 +580,7 @@ async function handler(req, res) {
                 id: created.user.id,
                 username,
                 display_name: displayName,
-                role,
-                active: true
+                role
             });
 
         if (profileError) {
@@ -465,9 +604,11 @@ const server = http.createServer(async (req, res) => {
     } catch (error) {
         console.error("Server error:", error.message);
 
-        send(res, 500, {
-            error: "A server error occurred. Check the hosting logs."
-        });
+        if (!res.headersSent) {
+            send(res, 500, {
+                error: "A server error occurred. Check the hosting logs."
+            });
+        }
     }
 });
 
