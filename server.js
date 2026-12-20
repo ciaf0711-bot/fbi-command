@@ -24,27 +24,19 @@ if (!SUPABASE_URL || !SUPABASE_PUBLIC_KEY || !SUPABASE_SERVICE_ROLE_KEY) {
     throw new Error("Missing Supabase environment variables.");
 }
 
-const admin = createClient(
-    SUPABASE_URL,
-    SUPABASE_SERVICE_ROLE_KEY,
-    {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false
-        }
+const admin = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+    auth: {
+        persistSession: false,
+        autoRefreshToken: false
     }
-);
+});
 
-const authClient = createClient(
-    SUPABASE_URL,
-    SUPABASE_PUBLIC_KEY,
-    {
-        auth: {
-            persistSession: false,
-            autoRefreshToken: false
-        }
+const authClient = createClient(SUPABASE_URL, SUPABASE_PUBLIC_KEY, {
+    auth: {
+        persistSession: false,
+        autoRefreshToken: false
     }
-);
+});
 
 const ROLES = [
     "OWNER",
@@ -56,8 +48,7 @@ const ROLES = [
 ];
 
 const canManage = user =>
-    ["OWNER", "DIRECTOR", "DEPUTY DIRECTOR", "ADMIN"]
-        .includes(user.role);
+    ["OWNER", "DIRECTOR", "DEPUTY DIRECTOR", "ADMIN"].includes(user.role);
 
 const isOwner = user => user.role === "OWNER";
 
@@ -106,8 +97,6 @@ function secureKeyMatch(provided, saved) {
     return crypto.timingSafeEqual(a, b);
 }
 
-// active is intentionally omitted because the current profiles
-// table does not contain that column.
 async function getProfile(userId) {
     const { data, error } = await admin
         .from("profiles")
@@ -123,30 +112,26 @@ async function authenticate(req) {
     const authorization = req.headers.authorization || "";
 
     if (!authorization.startsWith("Bearer ")) {
-        throw Object.assign(
-            new Error("Authentication required."),
-            { status: 401 }
-        );
+        throw Object.assign(new Error("Authentication required."), {
+            status: 401
+        });
     }
 
     const token = authorization.slice(7);
-
     const { data, error } = await admin.auth.getUser(token);
 
     if (error || !data.user) {
-        throw Object.assign(
-            new Error("Your session has expired."),
-            { status: 401 }
-        );
+        throw Object.assign(new Error("Your session has expired."), {
+            status: 401
+        });
     }
 
     const profile = await getProfile(data.user.id);
 
     if (!profile) {
-        throw Object.assign(
-            new Error("Account unavailable."),
-            { status: 403 }
-        );
+        throw Object.assign(new Error("Account unavailable."), {
+            status: 403
+        });
     }
 
     return profile;
@@ -237,14 +222,15 @@ async function handler(req, res) {
         return send(res, 200, {
             status: "online",
             system: "FBI COMMAND — NATIONAL CONTROL",
-            version: "3.2.0"
+            version: "3.3.0"
         });
     }
 
     // Main page
     if (req.method === "GET" && route === "/") {
         res.writeHead(200, {
-            "Content-Type": "text/html; charset=utf-8"
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store"
         });
 
         return fs.createReadStream(
@@ -252,9 +238,121 @@ async function handler(req, res) {
         ).pipe(res);
     }
 
-    // OWNER password reset
-    // Keep OWNER_RESET_KEY private and remove it from Railway
-    // immediately after a successful password reset.
+    // Temporary OWNER password reset page
+    if (req.method === "GET" && route === "/owner-reset") {
+        if (!OWNER_RESET_KEY) {
+            return send(res, 404, {
+                error: "Page unavailable."
+            });
+        }
+
+        res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store",
+            "X-Content-Type-Options": "nosniff",
+            "X-Frame-Options": "DENY",
+            "Referrer-Policy": "no-referrer",
+            "Content-Security-Policy":
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+        });
+
+        return res.end(`<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OWNER SECURITY RESET</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;min-height:100vh;display:grid;place-items:center;
+ background:#080808;color:#fff;font-family:Arial,sans-serif;
+ padding:20px
+}
+.panel{
+ width:100%;max-width:430px;background:#121212;
+ border:1px solid #382020;border-radius:18px;padding:30px;
+ box-shadow:0 20px 70px #000
+}
+h1{font-size:23px;color:#e33;margin:0 0 8px}
+p{color:#999;font-size:13px;line-height:1.6}
+label{display:block;margin:20px 0 8px;font-size:13px}
+input{
+ width:100%;padding:14px;border-radius:9px;
+ border:1px solid #333;background:#080808;color:white;
+ outline:none;font-size:15px
+}
+input:focus{border-color:#c22}
+button{
+ width:100%;padding:15px;margin-top:22px;
+ background:#a71919;color:white;border:0;
+ border-radius:9px;font-weight:bold;font-size:14px;
+ cursor:pointer
+}
+button:disabled{opacity:.5}
+#result{margin-top:18px;font-size:13px;line-height:1.6}
+.footer{text-align:center;color:#555;font-size:11px;margin-top:25px}
+</style>
+</head>
+<body>
+<main class="panel">
+<h1>OWNER SECURITY</h1>
+<p>FBI COMMAND — ACCOUNT RECOVERY</p>
+<form id="resetForm">
+<label for="resetKey">SECURITY RESET KEY</label>
+<input id="resetKey" type="password" autocomplete="off" required>
+<label for="newPassword">NEW PASSWORD</label>
+<input id="newPassword" type="password"
+ minlength="12" maxlength="128"
+ autocomplete="new-password" required>
+<button id="submitButton" type="submit">UPDATE OWNER PASSWORD</button>
+</form>
+<div id="result" role="status"></div>
+<div class="footer">AUTHORIZED OWNER RECOVERY</div>
+</main>
+<script>
+const form = document.getElementById("resetForm");
+const result = document.getElementById("result");
+const button = document.getElementById("submitButton");
+
+form.addEventListener("submit", async function(event) {
+ event.preventDefault();
+ button.disabled = true;
+ result.textContent = "Processing securely...";
+
+ try {
+  const response = await fetch("/api/owner/reset-password", {
+   method: "POST",
+   headers: {"Content-Type": "application/json"},
+   body: JSON.stringify({
+    reset_key: document.getElementById("resetKey").value,
+    password: document.getElementById("newPassword").value
+   })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.success) {
+   throw new Error(data.error || "Password update failed.");
+  }
+
+  result.style.color = "#55d68b";
+  result.textContent =
+   "Password updated successfully. Remove the reset key from Railway now.";
+  form.reset();
+ } catch(error) {
+  result.style.color = "#ff7777";
+  result.textContent = error.message;
+ } finally {
+  button.disabled = false;
+ }
+});
+</script>
+</body>
+</html>`);
+    }
+
+    // OWNER password reset API
     if (
         req.method === "POST" &&
         route === "/api/owner/reset-password"
