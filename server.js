@@ -5,6 +5,7 @@ const path = require("path");
 const { createClient } = require("@supabase/supabase-js");
 
 const PORT = process.env.PORT || 3000;
+
 const SUPABASE_URL = process.env.SUPABASE_URL;
 const PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SECRET_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -15,12 +16,26 @@ if (!SUPABASE_URL || !PUBLIC_KEY || !SECRET_KEY) {
 }
 
 const authClient = createClient(SUPABASE_URL, PUBLIC_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false }
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false
+  }
 });
 
 const admin = createClient(SUPABASE_URL, SECRET_KEY, {
-  auth: { persistSession: false, autoRefreshToken: false }
+  auth: {
+    persistSession: false,
+    autoRefreshToken: false
+  }
 });
+
+const loginAttempts = new Map();
+
+const ALLOWED_ROLES = [
+  "ADMIN",
+  "SUPERVISOR",
+  "AGENT"
+];
 
 function send(res, status, data) {
   res.writeHead(status, {
@@ -28,6 +43,7 @@ function send(res, status, data) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff"
   });
+
   res.end(JSON.stringify(data));
 }
 
@@ -56,8 +72,42 @@ function readBody(req) {
   });
 }
 
+function getClientKey(req) {
+  return req.socket.remoteAddress || "unknown";
+}
+
+function isLoginLimited(req) {
+  const key = getClientKey(req);
+  const record = loginAttempts.get(key);
+
+  if (!record) return false;
+
+  if (Date.now() - record.startedAt > 10 * 60 * 1000) {
+    loginAttempts.delete(key);
+    return false;
+  }
+
+  return record.count >= 8;
+}
+
+function recordLoginFailure(req) {
+  const key = getClientKey(req);
+  const now = Date.now();
+  const record = loginAttempts.get(key);
+
+  if (!record || now - record.startedAt > 10 * 60 * 1000) {
+    loginAttempts.set(key, {
+      count: 1,
+      startedAt: now
+    });
+  } else {
+    record.count++;
+  }
+}
+
 async function getUser(req) {
   const header = req.headers.authorization || "";
+
   const token = header.startsWith("Bearer ")
     ? header.slice(7)
     : "";
@@ -78,23 +128,89 @@ async function getProfile(id) {
     .eq("id", id)
     .single();
 
-  return error ? null : data;
+  if (error) return null;
+
+  return data;
+}
+
+async function requireLogin(req, res) {
+  const user = await getUser(req);
+
+  if (!user) {
+    send(res, 401, {
+      error: "يلزم تسجيل الدخول"
+    });
+
+    return null;
+  }
+
+  const profile = await getProfile(user.id);
+
+  if (!profile) {
+    send(res, 404, {
+      error: "ملف العضو غير موجود"
+    });
+
+    return null;
+  }
+
+  return {
+    auth: user,
+    profile
+  };
+}
+
+async function requireOwner(req, res) {
+  const session = await requireLogin(req, res);
+
+  if (!session) return null;
+
+  if (session.profile.role !== "OWNER") {
+    send(res, 403, {
+      error: "هذه الصلاحية للمالك فقط"
+    });
+
+    return null;
+  }
+
+  return session;
+}
+
+async function getCount(role) {
+  let query = admin
+    .from("profiles")
+    .select("id", {
+      count: "exact",
+      head: true
+    });
+
+  if (role) {
+    query = query.eq("role", role);
+  }
+
+  const { count, error } = await query;
+
+  if (error) throw error;
+
+  return count || 0;
 }
 
 const server = http.createServer(async (req, res) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("X-Frame-Options", "DENY");
+
   res.setHeader(
     "Referrer-Policy",
     "strict-origin-when-cross-origin"
   );
 
   const requestUrl = new URL(req.url, "http://localhost");
+  const route = requestUrl.pathname;
 
   try {
 
     // الصفحة الرئيسية
-    if (req.method === "GET" && requestUrl.pathname === "/") {
+    if (req.method === "GET" && route === "/") {
       const file = path.join(__dirname, "index.html");
 
       return fs.readFile(file, (err, content) => {
@@ -113,8 +229,23 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // تسجيل الدخول بالبريد الحقيقي المرتبط باسم المستخدم
-    if (req.method === "POST" && requestUrl.pathname === "/api/login") {
+    // حالة النظام
+    if (req.method === "GET" && route === "/api/health") {
+      return send(res, 200, {
+        status: "online",
+        system: "FBI COMMAND",
+        version: "2.0.0"
+      });
+    }
+
+    // تسجيل الدخول
+    if (req.method === "POST" && route === "/api/login") {
+      if (isLoginLimited(req)) {
+        return send(res, 429, {
+          error: "محاولات كثيرة. حاول لاحقًا."
+        });
+      }
+
       const body = await readBody(req);
 
       const username = String(body.username || "")
@@ -123,19 +254,27 @@ const server = http.createServer(async (req, res) => {
 
       const password = String(body.password || "");
 
-      if (!/^[a-z0-9._-]{3,24}$/.test(username) || !password) {
+      if (
+        !/^[a-z0-9._-]{3,24}$/.test(username) ||
+        !password
+      ) {
+        recordLoginFailure(req);
+
         return send(res, 400, {
           error: "تحقق من بيانات الدخول"
         });
       }
 
-      const { data: profileData, error: profileError } = await admin
-        .from("profiles")
-        .select("id")
-        .eq("username", username)
-        .single();
+      const { data: profileData, error: profileError } =
+        await admin
+          .from("profiles")
+          .select("id")
+          .eq("username", username)
+          .single();
 
       if (profileError || !profileData) {
+        recordLoginFailure(req);
+
         return send(res, 401, {
           error: "اسم المستخدم أو كلمة المرور غير صحيحة"
         });
@@ -152,16 +291,21 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const { data, error } = await authClient.auth.signInWithPassword({
-        email,
-        password
-      });
+      const { data, error } =
+        await authClient.auth.signInWithPassword({
+          email,
+          password
+        });
 
       if (error || !data.session) {
+        recordLoginFailure(req);
+
         return send(res, 401, {
           error: "اسم المستخدم أو كلمة المرور غير صحيحة"
         });
       }
+
+      loginAttempts.delete(getClientKey(req));
 
       const profile = await getProfile(data.user.id);
 
@@ -179,45 +323,86 @@ const server = http.createServer(async (req, res) => {
     }
 
     // بيانات العضو الحالي
-    if (req.method === "GET" && requestUrl.pathname === "/api/me") {
-      const user = await getUser(req);
+    if (req.method === "GET" && route === "/api/me") {
+      const session = await requireLogin(req, res);
 
-      if (!user) {
-        return send(res, 401, {
-          error: "يلزم تسجيل الدخول"
-        });
-      }
+      if (!session) return;
 
-      const profile = await getProfile(user.id);
+      return send(res, 200, {
+        user: session.profile
+      });
+    }
 
-      if (!profile) {
-        return send(res, 404, {
-          error: "الملف غير موجود"
+    // لوحة الإحصائيات
+    if (req.method === "GET" && route === "/api/dashboard") {
+      const session = await requireLogin(req, res);
+
+      if (!session) return;
+
+      const [
+        totalMembers,
+        owners,
+        admins,
+        supervisors,
+        agents
+      ] = await Promise.all([
+        getCount(),
+        getCount("OWNER"),
+        getCount("ADMIN"),
+        getCount("SUPERVISOR"),
+        getCount("AGENT")
+      ]);
+
+      return send(res, 200, {
+        system: "FBI COMMAND",
+        version: "2.0.0",
+        founder: "Turki Saud Alzahrani",
+        statistics: {
+          totalMembers,
+          owners,
+          admins,
+          supervisors,
+          agents
+        }
+      });
+    }
+
+    // عرض الأعضاء - المالك فقط
+    if (
+      req.method === "GET" &&
+      route === "/api/admin/users"
+    ) {
+      const owner = await requireOwner(req, res);
+
+      if (!owner) return;
+
+      const { data, error } = await admin
+        .from("profiles")
+        .select("id,username,display_name,role")
+        .order("username", {
+          ascending: true
+        })
+        .limit(200);
+
+      if (error) {
+        return send(res, 500, {
+          error: "تعذر تحميل الأعضاء"
         });
       }
 
       return send(res, 200, {
-        user: profile
+        users: data || []
       });
     }
 
-    // إنشاء حسابات جديدة للمالك فقط
-    if (req.method === "POST" && requestUrl.pathname === "/api/admin/users") {
-      const owner = await getUser(req);
+    // إنشاء حساب جديد - المالك فقط
+    if (
+      req.method === "POST" &&
+      route === "/api/admin/users"
+    ) {
+      const owner = await requireOwner(req, res);
 
-      if (!owner) {
-        return send(res, 401, {
-          error: "يلزم تسجيل الدخول"
-        });
-      }
-
-      const ownerProfile = await getProfile(owner.id);
-
-      if (!ownerProfile || ownerProfile.role !== "OWNER") {
-        return send(res, 403, {
-          error: "هذه الصلاحية للمالك فقط"
-        });
-      }
+      if (!owner) return;
 
       const body = await readBody(req);
 
@@ -225,7 +410,9 @@ const server = http.createServer(async (req, res) => {
         .trim()
         .toLowerCase();
 
-      const displayName = String(body.display_name || "").trim();
+      const displayName = String(body.display_name || "")
+        .trim();
+
       const password = String(body.password || "");
       const role = String(body.role || "AGENT");
 
@@ -235,7 +422,10 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      if (displayName.length < 2 || displayName.length > 60) {
+      if (
+        displayName.length < 2 ||
+        displayName.length > 60
+      ) {
         return send(res, 400, {
           error: "الاسم الظاهر غير صالح"
         });
@@ -247,7 +437,7 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      if (!["ADMIN", "SUPERVISOR", "AGENT"].includes(role)) {
+      if (!ALLOWED_ROLES.includes(role)) {
         return send(res, 400, {
           error: "الرتبة غير مسموحة"
         });
@@ -255,19 +445,20 @@ const server = http.createServer(async (req, res) => {
 
       const email = username + "@fbi-command.local";
 
-      const { data, error } = await admin.auth.admin.createUser({
-        email,
-        password,
-        email_confirm: true,
-        user_metadata: {
-          username,
-          display_name: displayName
-        }
-      });
+      const { data, error } =
+        await admin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: {
+            username,
+            display_name: displayName
+          }
+        });
 
       if (error || !data.user) {
         return send(res, 400, {
-          error: "تعذر إنشاء الحساب"
+          error: "تعذر إنشاء الحساب. تحقق من الاسم."
         });
       }
 
@@ -281,12 +472,13 @@ const server = http.createServer(async (req, res) => {
         });
       }
 
-      const { data: updated, error: updateError } = await admin
-        .from("profiles")
-        .update({ role })
-        .eq("id", data.user.id)
-        .select("id,username,display_name,role")
-        .single();
+      const { data: updated, error: updateError } =
+        await admin
+          .from("profiles")
+          .update({ role })
+          .eq("id", data.user.id)
+          .select("id,username,display_name,role")
+          .single();
 
       if (updateError || !updated) {
         await admin.auth.admin.deleteUser(data.user.id);
@@ -302,6 +494,7 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // مسار غير موجود
     return send(res, 404, {
       error: "الصفحة غير موجودة"
     });
@@ -318,5 +511,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("FBI COMMAND running on port " + PORT);
+  console.log("FBI COMMAND v2.0.0 running on port " + PORT);
 });
