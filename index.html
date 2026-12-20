@@ -1,583 +1,1579 @@
-
 <!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="theme-color" content="#050505">
-<title>FBI COMMAND | Control System</title>
+<meta name="theme-color" content="#08090d">
+<title>FBI COMMAND — NATIONAL CONTROL</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
 <style>
-:root{
-  --bg:#050505;--panel:#101010;--panel2:#171717;
-  --line:#292929;--white:#f5f5f5;--muted:#929292;
+:root {
+    --bg: #08090d;
+    --panel: #11131a;
+    --panel2: #191c26;
+    --border: #292d39;
+    --red: #d71935;
+    --red2: #ff405c;
+    --white: #f5f5f7;
+    --muted: #9297a7;
+    --green: #38c58a;
 }
-*{box-sizing:border-box}
-body{
-  margin:0;min-height:100vh;background:var(--bg);color:var(--white);
-  font-family:Arial,Tahoma,sans-serif;overflow-x:hidden;
+
+* { box-sizing: border-box; }
+
+body {
+    margin: 0;
+    background:
+        radial-gradient(ellipse at 80% 0%, #42101b 0, transparent 35%),
+        var(--bg);
+    color: var(--white);
+    font-family: Inter, Arial, sans-serif;
 }
-button,input,select{font:inherit}
-button{cursor:pointer}
-a{color:inherit;text-decoration:none}
-.hidden{display:none!important}
-body::before{
-  content:"FBI COMMAND     FBI COMMAND     FBI COMMAND";
-  position:fixed;inset:-50%;z-index:-2;width:200%;height:200%;
-  display:flex;align-items:center;justify-content:center;text-align:center;
-  font-size:clamp(35px,8vw,100px);font-weight:900;letter-spacing:12px;
-  line-height:2.5;color:rgba(255,255,255,.025);
-  transform:rotate(-22deg);pointer-events:none;
-  animation:backgroundMove 35s linear infinite;
+
+button, input, textarea, select {
+    font: inherit;
 }
-body::after{
-  content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
-  background:radial-gradient(ellipse at 20% 20%,rgba(255,255,255,.045),transparent 40%),
-  radial-gradient(ellipse at 80% 75%,rgba(255,255,255,.035),transparent 45%),
-  linear-gradient(135deg,#050505,#101010,#050505);
+
+button { cursor: pointer; }
+
+.hidden { display: none !important; }
+
+/* LOGIN */
+
+.login-screen {
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background:
+        linear-gradient(90deg, #08090df0, #08090d99),
+        url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1800&q=85")
+        center/cover;
 }
-@keyframes backgroundMove{from{translate:0 0}to{translate:100px -100px}}
-.login-screen,.recovery-screen{
-  min-height:100vh;display:flex;justify-content:center;align-items:center;padding:22px;
+
+.login-card {
+    width: min(450px, 100%);
+    padding: 35px;
+    background: #0e1017ed;
+    border: 1px solid #ffffff20;
+    border-radius: 22px;
+    box-shadow: 0 25px 80px #0009;
+    backdrop-filter: blur(18px);
 }
-.login-box,.recovery-box{
-  width:100%;max-width:430px;background:rgba(13,13,13,.96);
-  border:1px solid #333;padding:36px 26px;border-radius:14px;
-  text-align:center;box-shadow:0 20px 80px #000;backdrop-filter:blur(12px);
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
 }
-.logo{
-  width:84px;height:84px;border:2px solid #aaa;border-radius:50%;
-  display:grid;place-items:center;margin:0 auto 20px;
-  font-size:25px;font-weight:bold;letter-spacing:2px;
+
+.brand-logo {
+    width: 52px;
+    height: 52px;
+    display: grid;
+    place-items: center;
+    border-radius: 15px;
+    background: linear-gradient(140deg, #ed1d3e, #720d20);
+    font-weight: 800;
+    font-size: 18px;
 }
-.login-box h1{font-size:27px;letter-spacing:3px;margin:0 0 10px}
-.sub{color:var(--muted);font-size:13px;margin-bottom:28px;line-height:1.9}
-.field{text-align:right;margin-bottom:17px}
-.field label{display:block;color:#bbb;font-size:13px;margin-bottom:8px}
-.field input,.field select{
-  width:100%;padding:14px;background:#080808;color:white;
-  border:1px solid #333;border-radius:7px;outline:none;
+
+.brand h1 {
+    margin: 0;
+    font-size: 17px;
+    letter-spacing: 1px;
 }
-.field input:focus,.field select:focus{border-color:#aaa}
-.main-btn{
-  width:100%;padding:14px;background:#eee;color:#111;border:0;
-  border-radius:7px;font-weight:bold;transition:.2s;
+
+.brand small {
+    display: block;
+    color: var(--muted);
+    margin-top: 5px;
+    font-size: 10px;
+    letter-spacing: 1px;
 }
-.main-btn:hover{background:white}
-.main-btn:disabled{opacity:.5;cursor:not-allowed}
-.error{color:#ff7777;font-size:13px;margin-top:13px}
-.success-message{color:#8bc99d;font-size:13px;margin-top:13px;line-height:1.8}
-.notice{color:#777;font-size:11px;margin-top:22px;line-height:1.9}
-.social-area{display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin-top:23px}
-.social-link{
-  display:inline-flex;align-items:center;justify-content:center;padding:10px 13px;
-  border:1px solid #333;background:#171717;color:#ddd;border-radius:7px;font-size:12px;
+
+.kicker {
+    color: var(--red2);
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-top: 30px;
 }
-.recovery-link{
-  display:block;margin-top:17px;color:#aaa;font-size:12px;text-decoration:underline;
-  background:none;border:0;width:100%;
+
+.login-card h2 {
+    font-size: 27px;
+    margin: 10px 0;
 }
-.recovery-link:hover{color:white}
-.recovery-box h2{font-size:22px;margin:0 0 12px}
-.layout{min-height:100vh}
-.sidebar{
-  position:fixed;right:0;top:0;bottom:0;width:275px;
-  background:rgba(10,10,10,.98);border-left:1px solid var(--line);
-  overflow-y:auto;padding:17px 13px;z-index:20;
+
+.description {
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.8;
 }
-.brand{padding:16px 10px 22px;border-bottom:1px solid var(--line);margin-bottom:14px}
-.brand strong{font-size:20px;letter-spacing:1px}
-.brand small{display:block;color:#888;margin-top:7px;font-size:10px;letter-spacing:1px}
-.nav-title{color:#777;font-size:10px;padding:14px 10px 7px;letter-spacing:1px}
-.nav-btn{
-  width:100%;display:flex;align-items:center;gap:9px;background:transparent;
-  color:#bbb;border:0;padding:11px 10px;text-align:right;border-radius:6px;font-size:13px;
+
+.field {
+    display: grid;
+    gap: 8px;
+    margin: 17px 0;
 }
-.nav-btn:hover,.nav-btn.active{background:#242424;color:white}
-.nav-btn.active{border-right:2px solid #eee}
-.subnav{padding-right:12px}
-.subnav button{
-  width:100%;display:block;text-align:right;padding:10px;background:transparent;
-  border:0;color:#999;border-radius:5px;font-size:12px;
+
+.field label {
+    font-size: 12px;
+    color: #c9cbd4;
 }
-.subnav button:hover,.subnav button.active{background:#202020;color:white}
-.sidebar-bottom{border-top:1px solid var(--line);margin-top:20px;padding-top:14px}
-.content{margin-right:275px;padding:24px;min-height:100vh}
-.topbar{
-  display:flex;justify-content:space-between;align-items:center;gap:12px;
-  border-bottom:1px solid var(--line);padding-bottom:17px;margin-bottom:25px;
+
+.field input,
+.field textarea,
+.field select {
+    width: 100%;
+    padding: 13px;
+    color: white;
+    background: #090b11;
+    border: 1px solid var(--border);
+    border-radius: 11px;
+    outline: none;
 }
-.topbar-right,.topbar-left{display:flex;align-items:center;gap:12px}
-.user-info{color:#aaa;font-size:12px}
-.role-pill{
-  display:inline-block;border:1px solid #444;background:#171717;
-  padding:6px 10px;border-radius:20px;color:#ddd;font-size:10px;
+
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+    border-color: var(--red);
 }
-.logout,.secondary-btn{
-  background:#222;color:white;border:1px solid #444;border-radius:6px;padding:9px 13px;font-size:12px;
+
+.btn {
+    border: 0;
+    border-radius: 11px;
+    padding: 12px 17px;
+    background: linear-gradient(120deg, #e21d3c, #941128);
+    color: white;
+    font-weight: 700;
 }
-.mobile-menu{
-  display:none;background:#222;color:white;border:1px solid #444;
-  padding:9px 12px;border-radius:6px;
+
+.btn:hover {
+    filter: brightness(1.15);
 }
-.page-title{font-size:25px;margin:0 0 8px}
-.page-desc{color:#888;font-size:13px;line-height:1.9;margin:0}
-.eyebrow{color:#777;font-size:10px;letter-spacing:2px;margin-bottom:10px}
-.panel{background:rgba(16,16,16,.95);border:1px solid var(--line);border-radius:9px;padding:20px;margin-top:18px}
-.panel h3{font-size:15px;margin:0 0 14px}
-.panel-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
-.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;margin-top:22px}
-.stat{background:linear-gradient(145deg,#171717,#101010);border:1px solid var(--line);padding:18px;border-radius:8px;min-height:112px}
-.stat strong{display:block;font-size:27px;margin-bottom:10px}
-.stat span{color:#888;font-size:11px}
-.stat small{display:block;color:#666;font-size:10px;margin-top:7px}
-.grid-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
-.grid-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.info-box{background:#151515;border:1px solid #292929;padding:16px;border-radius:8px}
-.info-box strong{display:block;font-size:14px;margin-bottom:7px}
-.info-box span{font-size:11px;color:#888;line-height:1.8}
-.action-row{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
-.action-btn{background:#eee;color:#111;border:0;border-radius:6px;padding:10px 14px;font-weight:bold;font-size:12px}
-.action-btn.dark{background:#242424;color:#eee;border:1px solid #444}
-.table-wrap{overflow-x:auto}
-table{width:100%;border-collapse:collapse;min-width:520px}
-th,td{padding:13px 11px;text-align:right;border-bottom:1px solid #292929;font-size:12px}
-th{color:#888;font-weight:normal}
-td{color:#ddd}
-.empty-state{padding:25px;text-align:center;color:#777;font-size:12px;line-height:1.9}
-.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}
-.form-actions{display:flex;gap:10px;align-items:center}
-.status-line{display:flex;align-items:center;gap:8px;color:#aaa;font-size:12px}
-.status-dot{width:8px;height:8px;border-radius:50%;background:#777;display:inline-block}
-.status-dot.online{background:#75b88b;box-shadow:0 0 10px #75b88b55}
-.search-box{width:100%;max-width:300px;padding:10px 12px;background:#080808;border:1px solid #333;border-radius:6px;color:white;outline:none}
-.badge{display:inline-block;padding:5px 8px;border-radius:4px;border:1px solid #444;background:#202020;color:#ccc;font-size:10px}
-.about-card{text-align:center;padding:35px 20px}
-.about-logo{width:75px;height:75px;border:1px solid #888;border-radius:50%;display:grid;place-items:center;margin:0 auto 18px;font-weight:bold;font-size:22px}
-.founder-name{font-size:23px;letter-spacing:1px;margin:12px 0}
-.founder-role{color:#999;font-size:12px}
-.toast{position:fixed;bottom:22px;left:22px;z-index:50;padding:13px 17px;background:#202020;border:1px solid #444;border-radius:7px;color:white;font-size:12px;box-shadow:0 10px 30px #0008}
-footer{color:#666;font-size:10px;margin-top:35px;line-height:1.9;border-top:1px solid #222;padding-top:17px}
-.footer-social{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
-.footer-social a{color:#aaa;font-size:11px;border-bottom:1px solid #444;padding-bottom:3px}
-@media(max-width:1100px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:800px){
-.sidebar{width:275px;transform:translateX(100%);transition:.25s}
-.sidebar.open{transform:translateX(0)}
-.content{margin-right:0;padding:16px}
-.mobile-menu{display:inline-block}
-.stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-.grid-three{grid-template-columns:1fr}
+
+.btn.secondary {
+    background: #20232e;
+    border: 1px solid var(--border);
 }
-@media(max-width:520px){
-.stats{grid-template-columns:1fr 1fr;gap:8px}
-.stat{padding:13px;min-height:95px}
-.stat strong{font-size:22px}
-.grid-two,.form-grid{grid-template-columns:1fr}
-.page-title{font-size:21px}
-.topbar{align-items:flex-start}
-.user-info{max-width:130px;line-height:1.7}
+
+.btn.block {
+    width: 100%;
+    margin-top: 8px;
+}
+
+.login-error {
+    min-height: 20px;
+    color: #ff8295;
+    font-size: 12px;
+    margin-top: 12px;
+}
+
+.login-note {
+    color: #777d8d;
+    font-size: 10px;
+    line-height: 1.8;
+    border-top: 1px solid var(--border);
+    margin-top: 22px;
+    padding-top: 15px;
+}
+
+/* APPLICATION */
+
+.app {
+    display: grid;
+    grid-template-columns: 265px 1fr;
+    min-height: 100vh;
+}
+
+.sidebar {
+    background: #0b0d13;
+    border-right: 1px solid var(--border);
+    padding: 22px 15px;
+    height: 100vh;
+    overflow-y: auto;
+    position: sticky;
+    top: 0;
+}
+
+.sidebar-brand {
+    padding: 5px 8px 22px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 17px;
+}
+
+.sidebar-brand .brand-logo {
+    width: 43px;
+    height: 43px;
+}
+
+.sidebar-brand h1 {
+    font-size: 13px;
+}
+
+.nav-label {
+    color: #777d8d;
+    font-size: 10px;
+    letter-spacing: 1px;
+    margin: 20px 10px 8px;
+}
+
+.nav {
+    display: grid;
+    gap: 5px;
+}
+
+.nav button {
+    border: 1px solid transparent;
+    background: transparent;
+    color: #b4b8c5;
+    text-align: left;
+    padding: 11px 12px;
+    border-radius: 10px;
+    font-size: 12px;
+}
+
+.nav button:hover,
+.nav button.active {
+    background: linear-gradient(90deg, #291018, #17121a);
+    border-color: #6c1a2b;
+    color: white;
+}
+
+.nav button span {
+    display: inline-block;
+    width: 27px;
+    color: #ed5369;
+}
+
+.sidebar-status {
+    margin-top: 25px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    background: #11131a;
+}
+
+.sidebar-status small {
+    color: var(--muted);
+}
+
+.online {
+    color: var(--green);
+    font-size: 11px;
+    margin-top: 8px;
+}
+
+.main {
+    min-width: 0;
+}
+
+.topbar {
+    height: 75px;
+    padding: 0 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #0a0c12dd;
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    backdrop-filter: blur(12px);
+}
+
+.page-title {
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.page-title small {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 400;
+    margin-top: 4px;
+}
+
+.user-chip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 12px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #151720;
+}
+
+.avatar {
+    width: 35px;
+    height: 35px;
+    border-radius: 10px;
+    display: grid;
+    place-items: center;
+    background: linear-gradient(140deg, #9d1930, #e23b55);
+    font-weight: 800;
+}
+
+.user-chip small {
+    display: block;
+    color: var(--muted);
+    font-size: 10px;
+    margin-top: 3px;
+}
+
+.content {
+    padding: 28px;
+    max-width: 1600px;
+    margin: auto;
+}
+
+.hero {
+    min-height: 220px;
+    padding: 30px;
+    border-radius: 20px;
+    border: 1px solid #ffffff20;
+    background:
+        linear-gradient(90deg, #090a0eef, #0b0c12a8),
+        url("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1600&q=85")
+        center/cover;
+}
+
+.hero h2 {
+    font-size: 34px;
+    margin: 12px 0;
+}
+
+.hero p {
+    color: #c1c4ce;
+    max-width: 650px;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.hero-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+.tag {
+    padding: 7px 11px;
+    background: #10121abd;
+    border: 1px solid #ffffff22;
+    border-radius: 20px;
+    font-size: 10px;
+    color: #ddd;
+}
+
+.section-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin: 27px 0 14px;
+}
+
+.section-head h2 {
+    font-size: 18px;
+    margin: 0;
+}
+
+.section-head p {
+    color: var(--muted);
+    font-size: 11px;
+    margin: 5px 0 0;
+}
+
+.grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 13px;
+}
+
+.stat {
+    background: linear-gradient(145deg, #151721, #10121a);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 17px;
+}
+
+.stat small {
+    color: var(--muted);
+    font-size: 11px;
+}
+
+.stat strong {
+    display: block;
+    font-size: 27px;
+    margin: 9px 0 4px;
+}
+
+.stat .icon {
+    float: right;
+    color: var(--red2);
+    font-size: 20px;
+}
+
+.panel {
+    background: linear-gradient(145deg, #151721, #10121a);
+    border: 1px solid var(--border);
+    border-radius: 15px;
+    padding: 18px;
+}
+
+.panel h3 {
+    font-size: 14px;
+    margin: 0 0 14px;
+}
+
+.two-col {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 14px;
+    margin-top: 15px;
+}
+
+.empty {
+    padding: 25px;
+    text-align: center;
+    border: 1px dashed #353846;
+    border-radius: 12px;
+    color: var(--muted);
+    font-size: 12px;
+}
+
+.list-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 0;
+    border-bottom: 1px solid #252834;
+    font-size: 12px;
+}
+
+.badge {
+    padding: 4px 9px;
+    border-radius: 20px;
+    background: #292c38;
+    font-size: 10px;
+}
+
+.badge.green {
+    background: #123b2c;
+    color: #7de0b4;
+}
+
+.dept-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.dept-card {
+    min-height: 105px;
+    padding: 16px;
+    background: linear-gradient(145deg, #151721, #10121a);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: .2s;
+}
+
+.dept-card:hover {
+    transform: translateY(-3px);
+    border-color: #9a2940;
+}
+
+.dept-card small {
+    color: var(--red2);
+    font-size: 9px;
+}
+
+.dept-card strong {
+    display: block;
+    font-size: 12px;
+    margin: 10px 0;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 13px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+    background: #10121a;
+}
+
+th, td {
+    padding: 13px;
+    text-align: left;
+    border-bottom: 1px solid #252834;
+    font-size: 11px;
+}
+
+th {
+    background: #171923;
+    color: #bfc2cc;
+}
+
+td {
+    color: #e1e2e7;
+}
+
+.form-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 0 14px;
+}
+
+.form-grid .wide {
+    grid-column: 1 / -1;
+}
+
+.notice {
+    padding: 13px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #171923;
+    color: #c6c8d0;
+    font-size: 12px;
+    margin: 12px 0;
+}
+
+.toast {
+    position: fixed;
+    bottom: 20px;
+    left: 20px;
+    padding: 13px 17px;
+    background: #171923;
+    border: 1px solid #454958;
+    border-radius: 12px;
+    z-index: 50;
+    font-size: 12px;
+}
+
+@media(max-width:1100px) {
+    .grid { grid-template-columns: repeat(2, 1fr); }
+    .dept-grid { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media(max-width:760px) {
+    .app { grid-template-columns: 1fr; }
+    .sidebar {
+        position: fixed;
+        z-index: 20;
+        left: 0;
+        top: 0;
+        width: 265px;
+        transform: translateX(-105%);
+        transition: .25s;
+    }
+    .sidebar.open { transform: translateX(0); }
+    .content { padding: 16px; }
+    .topbar { padding: 0 15px; }
+    .two-col { grid-template-columns: 1fr; }
+    .hero h2 { font-size: 25px; }
+}
+
+@media(max-width:430px) {
+    .grid { gap: 8px; }
+    .stat { padding: 12px; }
+    .stat strong { font-size: 22px; }
+    .dept-grid { grid-template-columns: 1fr 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .form-grid .wide { grid-column: auto; }
 }
 </style>
 </head>
+
 <body>
 
-<div id="loginScreen" class="login-screen">
-  <div class="login-box">
-    <div class="logo">FBI</div>
-    <h1>FBI COMMAND</h1>
-    <div class="sub">CONTROL & MANAGEMENT SYSTEM</div>
-    <form id="loginForm">
-      <div class="field">
-        <label for="username">اسم المستخدم</label>
-        <input id="username" autocomplete="username" required placeholder="أدخل اسم المستخدم">
-      </div>
-      <div class="field">
-        <label for="password">كلمة المرور</label>
-        <input id="password" type="password" autocomplete="current-password" required placeholder="أدخل كلمة المرور">
-      </div>
-      <button class="main-btn" id="loginButton" type="submit">تسجيل الدخول</button>
-      <div id="loginError" class="error" role="alert"></div>
-      <button type="button" class="recovery-link" id="forgotPasswordBtn">نسيت كلمة المرور؟</button>
-    </form>
-    <div class="social-area">
-      <a class="social-link" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok</a>
-      <a class="social-link" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
-      <a class="social-link" href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube</a>
+<!-- LOGIN SCREEN -->
+
+<section id="loginScreen" class="login-screen">
+    <div class="login-card">
+
+        <div class="brand">
+            <div class="brand-logo">FBI</div>
+            <div>
+                <h1>FBI COMMAND</h1>
+                <small>NATIONAL CONTROL SYSTEM</small>
+            </div>
+        </div>
+
+        <div class="kicker">SECURE ACCESS PORTAL</div>
+
+        <h2>Welcome Back</h2>
+
+        <p class="description">
+            Sign in to access the FBI Command administration platform.
+        </p>
+
+        <form id="loginForm">
+
+            <div class="field">
+                <label>Username</label>
+                <input
+                    id="username"
+                    type="text"
+                    placeholder="Enter your username"
+                    autocomplete="username"
+                    required
+                >
+            </div>
+
+            <div class="field">
+                <label>Password</label>
+                <input
+                    id="password"
+                    type="password"
+                    placeholder="Enter your password"
+                    autocomplete="current-password"
+                    required
+                >
+            </div>
+
+            <button class="btn block" id="loginButton">
+                Sign In
+            </button>
+
+            <div id="loginError" class="login-error"></div>
+
+        </form>
+
+        <div class="login-note">
+            FBI COMMAND is a fictional Roleplay administration platform.
+            It is not an official government website or service.
+        </div>
+
     </div>
-    <div class="notice">نظام محاكاة مستقل لأغراض لعب الأدوار والترفيه. لا يتبع مكتب التحقيقات الفيدرالي أو أي جهة حكومية.</div>
-  </div>
+</section>
+
+<!-- MAIN APPLICATION -->
+
+<div id="app" class="app hidden">
+
+    <aside class="sidebar" id="sidebar">
+
+        <div class="sidebar-brand">
+            <div class="brand">
+                <div class="brand-logo">FBI</div>
+                <div>
+                    <h1>FBI COMMAND</h1>
+                    <small>NATIONAL CONTROL</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="nav-label">MAIN MENU</div>
+
+        <nav class="nav" id="navigation">
+
+            <button class="active" data-page="dashboard">
+                <span>◈</span> Dashboard
+            </button>
+
+            <button data-page="departments">
+                <span>▦</span> Departments
+            </button>
+
+            <button data-page="reports">
+                <span>▤</span> Reports
+            </button>
+
+            <button data-page="cases">
+                <span>◎</span> Case Management
+            </button>
+
+            <button data-page="members">
+                <span>♙</span> Members
+            </button>
+
+            <button data-page="equipment">
+                <span>◇</span> Equipment Center
+            </button>
+
+            <button data-page="requests">
+                <span>▧</span> Requests
+            </button>
+
+            <button data-page="announcements">
+                <span>▣</span> Announcements
+            </button>
+
+            <button data-page="notifications">
+                <span>◉</span> Notifications
+            </button>
+
+            <button data-page="logs">
+                <span>≋</span> Activity Logs
+            </button>
+
+            <button data-page="settings">
+                <span>⚙</span> Settings
+            </button>
+
+        </nav>
+
+        <div class="sidebar-status">
+            <small>SYSTEM STATUS</small>
+            <div class="online">● SYSTEM ONLINE</div>
+        </div>
+
+        <button class="btn secondary block" id="logoutButton">
+            Sign Out
+        </button>
+
+    </aside>
+
+    <main class="main">
+
+        <header class="topbar">
+
+            <div class="page-title" id="pageTitle">
+                Dashboard
+                <small id="currentDate"></small>
+            </div>
+
+            <div class="user-chip">
+                <div class="avatar" id="userAvatar">D</div>
+                <div>
+                    <strong id="userName">David Mark</strong>
+                    <small id="userRole">OWNER</small>
+                </div>
+            </div>
+
+        </header>
+
+        <div class="content" id="pageContent"></div>
+
+    </main>
+
 </div>
 
-<div id="recoveryScreen" class="recovery-screen hidden">
-  <div class="recovery-box">
-    <div class="logo">FBI</div>
-    <h2 id="recoveryTitle">PASSWORD RECOVERY</h2>
-    <div class="sub" id="recoveryDescription">أدخل اسم المستخدم لاستعادة كلمة المرور.</div>
-    <form id="recoveryForm">
-      <div class="field" id="recoveryUsernameField">
-        <label for="recoveryUsername">اسم المستخدم</label>
-        <input id="recoveryUsername" autocomplete="username" placeholder="أدخل اسم المستخدم">
-      </div>
-      <div class="field hidden" id="newPasswordField">
-        <label for="newRecoveryPassword">كلمة المرور الجديدة</label>
-        <input id="newRecoveryPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="12 حرفًا على الأقل">
-      </div>
-      <div class="field hidden" id="confirmPasswordField">
-        <label for="confirmRecoveryPassword">تأكيد كلمة المرور</label>
-        <input id="confirmRecoveryPassword" type="password" minlength="12" maxlength="128" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور">
-      </div>
-      <button class="main-btn" id="recoveryButton" type="submit">إرسال طلب الاستعادة</button>
-      <div id="recoveryMessage" role="status"></div>
-    </form>
-    <button class="recovery-link" id="backToLogin">العودة إلى تسجيل الدخول</button>
-  </div>
-</div>
-
-<div id="app" class="layout hidden">
-<aside class="sidebar" id="sidebar">
-  <div class="brand"><strong>FBI COMMAND</strong><small>CONTROL & MANAGEMENT SYSTEM</small></div>
-  <div class="nav-title">MAIN MENU</div>
-  <button class="nav-btn active" data-page="الرئيسية">⌂ الرئيسية</button>
-  <button class="nav-btn" data-page="ملفي الشخصي">◉ ملفي الشخصي</button>
-
-  <div class="nav-title">LEADERSHIP</div>
-  <button class="nav-btn" data-group="leadership">▸ القيادة والإدارة</button>
-  <div class="subnav hidden" id="leadership">
-    <button data-page="لوحة القيادة">لوحة القيادة</button><button data-page="إدارة الأعضاء">إدارة الأعضاء</button>
-    <button data-page="إدارة الرتب">إدارة الرتب</button><button data-page="الصلاحيات">الصلاحيات</button><button data-page="سجل القرارات">سجل القرارات</button>
-  </div>
-  <div class="nav-title">PERSONNEL</div>
-  <button class="nav-btn" data-group="people">▸ شؤون الأفراد</button>
-  <div class="subnav hidden" id="people">
-    <button data-page="ملفات الأعضاء">ملفات الأعضاء</button><button data-page="طلبات الانضمام">طلبات الانضمام</button>
-    <button data-page="الترقيات">الترقيات</button><button data-page="الإنذارات">الإنذارات</button>
-    <button data-page="الإجازات">الإجازات</button><button data-page="سجل الحضور">سجل الحضور</button><button data-page="سجل الغياب">سجل الغياب</button>
-  </div>
-  <div class="nav-title">REPORTS & RECORDS</div>
-  <button class="nav-btn" data-group="reports">▸ التقارير والسجلات</button>
-  <div class="subnav hidden" id="reports">
-    <button data-page="تقارير المحاكاة">تقارير المحاكاة</button><button data-page="تقارير الدوريات">تقارير الدوريات</button>
-    <button data-page="تقارير المهام">تقارير المهام</button><button data-page="سجل القضايا">سجل القضايا</button>
-    <button data-page="سجل المركبات">سجل المركبات</button><button data-page="أرشيف التقارير">أرشيف التقارير</button>
-  </div>
-  <div class="nav-title">CASE MANAGEMENT</div>
-  <button class="nav-btn" data-group="cases">▸ القضايا والمعلومات</button>
-  <div class="subnav hidden" id="cases">
-    <button data-page="ملفات القضايا">ملفات القضايا</button><button data-page="الشخصيات الخيالية">الشخصيات الخيالية</button>
-    <button data-page="المواقع الافتراضية">المواقع الافتراضية</button><button data-page="أرشيف القضايا">أرشيف القضايا</button>
-  </div>
-  <div class="nav-title">SIMULATION</div>
-  <button class="nav-btn" data-group="operations">▸ العمليات والمحاكاة</button>
-  <div class="subnav hidden" id="operations">
-    <button data-page="جدول الفعاليات">جدول الفعاليات</button><button data-page="غرفة المحاكاة">غرفة المحاكاة</button>
-    <button data-page="إدارة السيناريوهات">إدارة السيناريوهات</button><button data-page="سجل المشاركات">سجل المشاركات</button><button data-page="تقييم الأداء">تقييم الأداء</button>
-  </div>
-  <div class="nav-title">TRAINING</div>
-  <button class="nav-btn" data-group="training">▸ التدريب والتطوير</button>
-  <div class="subnav hidden" id="training">
-    <button data-page="أكاديمية التدريب">أكاديمية التدريب</button><button data-page="الدورات">الدورات</button>
-    <button data-page="الاختبارات">الاختبارات</button><button data-page="نتائج المتدربين">نتائج المتدربين</button><button data-page="الشهادات">الشهادات</button>
-  </div>
-  <div class="nav-title">COMMUNICATION</div>
-  <button class="nav-btn" data-group="communication">▸ التواصل والإعلانات</button>
-  <div class="subnav hidden" id="communication">
-    <button data-page="التعاميم">التعاميم</button><button data-page="الإعلانات">الإعلانات</button>
-    <button data-page="صندوق الرسائل">صندوق الرسائل</button><button data-page="الاقتراحات">الاقتراحات</button><button data-page="الشكاوى">الشكاوى</button>
-  </div>
-  <div class="nav-title">SYSTEM</div>
-  <button class="nav-btn" data-group="system">▸ النظام والإحصائيات</button>
-  <div class="subnav hidden" id="system">
-    <button data-page="الإحصائيات العامة">الإحصائيات العامة</button><button data-page="سجل النشاطات">سجل النشاطات</button>
-    <button data-page="حالة النظام">حالة النظام</button><button data-page="إعدادات الحساب">إعدادات الحساب</button>
-  </div>
-  <div class="nav-title">DOCUMENTS</div>
-  <button class="nav-btn" data-group="files">▸ إدارة الملفات</button>
-  <div class="subnav hidden" id="files">
-    <button data-page="الأرشيف العام">الأرشيف العام</button><button data-page="الملفات الشخصية">الملفات الشخصية</button>
-    <button data-page="مستندات المحاكاة">مستندات المحاكاة</button><button data-page="النماذج الجاهزة">النماذج الجاهزة</button><button data-page="سجل التعديلات">سجل التعديلات</button>
-  </div>
-  <div class="nav-title">QUALITY CONTROL</div>
-  <button class="nav-btn" data-group="quality">▸ الجودة والرقابة</button>
-  <div class="subnav hidden" id="quality">
-    <button data-page="مراجعة التقارير">مراجعة التقارير</button><button data-page="مراجعة الطلبات">مراجعة الطلبات</button>
-    <button data-page="تقييم الأقسام">تقييم الأقسام</button><button data-page="المخالفات الإدارية">المخالفات الإدارية</button><button data-page="تقارير الأداء">تقارير الأداء</button>
-  </div>
-  <div class="nav-title owner-nav hidden" id="ownerNavTitle">OWNER CONTROL</div>
-  <button class="nav-btn owner-nav hidden" id="ownerNavButton" data-group="owner">▸ أدوات المالك</button>
-  <div class="subnav hidden owner-nav" id="owner">
-    <button data-page="إنشاء حساب عضو">إنشاء حساب عضو</button><button data-page="إدارة الحسابات">إدارة الحسابات</button>
-    <button data-page="إعدادات المالك">إعدادات المالك</button><button data-page="سجل الأمان">سجل الأمان</button>
-  </div>
-  <div class="nav-title">PROJECT</div>
-  <button class="nav-btn" data-page="عن النظام">ⓘ عن النظام</button>
-  <div class="sidebar-bottom">
-    <div class="nav-title">OFFICIAL CHANNELS</div>
-    <a class="nav-btn" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok ↗</a>
-    <a class="nav-btn" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord ↗</a>
-    <a class="nav-btn" href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
-  </div>
-</aside>
-
-<main class="content">
-  <header class="topbar">
-    <div class="topbar-right">
-      <button class="mobile-menu" id="menuBtn">☰</button>
-      <div><div class="user-info" id="userInfo">Member</div><div class="role-pill" id="roleInfo">MEMBER</div></div>
-    </div>
-    <div class="topbar-left">
-      <span class="status-line"><i class="status-dot online"></i> SYSTEM ONLINE</span>
-      <button class="logout" id="logoutBtn">تسجيل الخروج</button>
-    </div>
-  </header>
-  <section id="pageContent"></section>
-  <footer>
-    FBI COMMAND — Independent roleplay simulation platform. Not affiliated with any government agency.
-    <div class="footer-social">
-      <a href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok</a>
-      <a href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
-      <a href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube</a>
-    </div>
-    <div style="margin-top:14px">© 2026 FBI COMMAND — All Rights Reserved</div>
-  </footer>
-</main>
-</div>
-<div id="toast" class="toast hidden" role="status"></div>
+<div id="toast" class="toast hidden"></div>
 
 <script>
-"use strict";
+const departments = [
+    {
+        name: "Leadership & Administration",
+        sections: [
+            "FBI Director's Office",
+            "Deputy Director's Office",
+            "Executive Administration",
+            "Operations Office",
+            "Strategic Planning Office",
+            "General Secretariat",
+            "Administrative Affairs",
+            "Legal Affairs",
+            "Human Resources",
+            "Quality & Development"
+        ]
+    },
+    {
+        name: "Investigations & Cases",
+        sections: [
+            "General Investigations",
+            "Open Cases",
+            "Closed Cases",
+            "Pending Cases",
+            "Case Follow-up",
+            "Internal Investigations",
+            "Investigation Review",
+            "Investigation Records",
+            "Witness Statements",
+            "Investigation Requests"
+        ]
+    },
+    {
+        name: "Intelligence & Analysis",
+        sections: [
+            "Information Analysis Center",
+            "Data Analysis",
+            "File Preparation",
+            "Information Verification",
+            "Analytical Reports",
+            "Information Archive",
+            "Records Management",
+            "Event Documentation",
+            "Data Review",
+            "Confidential Information"
+        ]
+    },
+    {
+        name: "Evidence & Documentation",
+        sections: [
+            "Evidence Management",
+            "Evidence Reception",
+            "Evidence Documentation",
+            "Evidence Storage",
+            "Evidence Review",
+            "Document Archive",
+            "Images & Attachments",
+            "Reception Records",
+            "Property Register",
+            "Examination Requests"
+        ]
+    },
+    {
+        name: "Personnel & Membership",
+        sections: [
+            "Personnel Affairs",
+            "Member Profiles",
+            "Recruitment & Admission",
+            "Interviews",
+            "Appointments",
+            "Promotions",
+            "Ranks & Positions",
+            "Performance Evaluation",
+            "Attendance Records",
+            "Membership Suspension"
+        ]
+    },
+    {
+        name: "Oversight & Discipline",
+        sections: [
+            "Internal Oversight",
+            "Complaints",
+            "Administrative Reports",
+            "Administrative Review",
+            "Violations",
+            "Administrative Penalties",
+            "Permission Review",
+            "Audit Logs",
+            "Integrity & Compliance",
+            "Appeals & Grievances"
+        ]
+    },
+    {
+        name: "Services & Systems",
+        sections: [
+            "Main Dashboard",
+            "Notification Center",
+            "Internal Messages",
+            "Request Management",
+            "Forms Management",
+            "Reports Center",
+            "Statistics Center",
+            "Meeting Management",
+            "Training & Development",
+            "System Settings"
+        ]
+    }
+];
 
-const loginScreen=document.getElementById("loginScreen");
-const recoveryScreen=document.getElementById("recoveryScreen");
-const app=document.getElementById("app");
-const loginForm=document.getElementById("loginForm");
-const loginError=document.getElementById("loginError");
-const loginButton=document.getElementById("loginButton");
-const pageContent=document.getElementById("pageContent");
-const userInfo=document.getElementById("userInfo");
-const roleInfo=document.getElementById("roleInfo");
-const toastBox=document.getElementById("toast");
-const recoveryForm=document.getElementById("recoveryForm");
-const recoveryButton=document.getElementById("recoveryButton");
-const recoveryMessage=document.getElementById("recoveryMessage");
+let token = sessionStorage.getItem("fbi_token");
+let currentUser = null;
 
-let currentUser=null,token=null,dashboardData=null,membersData=[];
-let recoveryAccessToken=null,recoveryMode="request";
+const $ = id => document.getElementById(id);
 
-function escapeHTML(value){
- return String(value??"").replace(/[&<>"']/g,char=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
-}
-function notify(message){
- toastBox.textContent=message;toastBox.classList.remove("hidden");
- clearTimeout(notify.timer);notify.timer=setTimeout(()=>toastBox.classList.add("hidden"),3000);
-}
-async function api(url,options={}){
- const headers={...(options.headers||{})};
- if(token)headers.Authorization="Bearer "+token;
- if(options.body&&!headers["Content-Type"])headers["Content-Type"]="application/json";
- const response=await fetch(url,{...options,headers});
- let result={};
- try{result=await response.json()}catch{throw new Error("استجابة غير صالحة من الخادم")}
- if(!response.ok)throw new Error(result.error||"حدث خطأ في الطلب");
- return result;
-}
-function isOwner(){return currentUser&&currentUser.role==="OWNER"}
-function showLogin(){
- token=null;currentUser=null;dashboardData=null;membersData=[];
- app.classList.add("hidden");recoveryScreen.classList.add("hidden");loginScreen.classList.remove("hidden");
- document.getElementById("password").value="";
- loginError.textContent="";
-}
-function updateUserHeader(){
- userInfo.textContent=currentUser.display_name||currentUser.username||"Member";
- roleInfo.textContent=currentUser.role||"MEMBER";
- document.querySelectorAll(".owner-nav").forEach(el=>el.classList.toggle("hidden",!isOwner()));
+const escapeHTML = value =>
+    String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+
+const isOwner = () => currentUser?.role === "OWNER";
+
+function showToast(message) {
+    $("toast").textContent = message;
+    $("toast").classList.remove("hidden");
+
+    setTimeout(() => {
+        $("toast").classList.add("hidden");
+    }, 3000);
 }
 
-loginForm.addEventListener("submit",async event=>{
- event.preventDefault();loginError.textContent="";loginButton.disabled=true;loginButton.textContent="جارٍ التحقق...";
- const username=document.getElementById("username").value.trim();
- const password=document.getElementById("password").value;
- try{
-  const result=await api("/api/login",{method:"POST",body:JSON.stringify({username,password})});
-  token=result.token;currentUser=result.user;
-  loginScreen.classList.add("hidden");recoveryScreen.classList.add("hidden");app.classList.remove("hidden");
-  updateUserHeader();await showPage("الرئيسية");
- }catch(error){loginError.textContent=error.message}
- finally{loginButton.disabled=false;loginButton.textContent="تسجيل الدخول"}
+async function api(endpoint, options = {}) {
+    const response = await fetch("/api" + endpoint, {
+        ...options,
+        headers: {
+            "Content-Type": "application/json",
+            ...(token ? {
+                Authorization: "Bearer " + token
+            } : {}),
+            ...(options.headers || {})
+        }
+    });
+
+    let data = {};
+
+    try {
+        data = await response.json();
+    } catch {}
+
+    if (!response.ok) {
+        throw new Error(data.error || "Request failed.");
+    }
+
+    return data;
+}
+
+function showApplication() {
+    $("loginScreen").classList.add("hidden");
+    $("app").classList.remove("hidden");
+
+    $("userName").textContent =
+        currentUser.display_name || currentUser.username;
+
+    $("userRole").textContent = currentUser.role;
+
+    $("userAvatar").textContent =
+        (currentUser.display_name || currentUser.username)
+            .charAt(0).toUpperCase();
+
+    renderPage("dashboard");
+}
+
+function signOut() {
+    token = null;
+    currentUser = null;
+
+    sessionStorage.clear();
+
+    $("app").classList.add("hidden");
+    $("loginScreen").classList.remove("hidden");
+}
+
+$("loginForm").addEventListener("submit", async event => {
+    event.preventDefault();
+
+    $("loginError").textContent = "";
+    $("loginButton").disabled = true;
+    $("loginButton").textContent = "Authenticating...";
+
+    try {
+        const result = await fetch("/api/login", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify({
+                username: $("username").value.trim(),
+                password: $("password").value
+            })
+        });
+
+        const data = await result.json();
+
+        if (!result.ok) {
+            throw new Error(data.error || "Login failed.");
+        }
+
+        token = data.token;
+        currentUser = data.profile;
+
+        sessionStorage.setItem("fbi_token", token);
+
+        showApplication();
+
+    } catch (error) {
+        $("loginError").textContent = error.message;
+    } finally {
+        $("loginButton").disabled = false;
+        $("loginButton").textContent = "Sign In";
+    }
 });
 
-function showRecovery(){
- loginScreen.classList.add("hidden");app.classList.add("hidden");recoveryScreen.classList.remove("hidden");
- recoveryMode="request";recoveryAccessToken=null;
- document.getElementById("recoveryTitle").textContent="PASSWORD RECOVERY";
- document.getElementById("recoveryDescription").textContent="أدخل اسم المستخدم لاستعادة كلمة المرور.";
- document.getElementById("recoveryUsernameField").classList.remove("hidden");
- document.getElementById("newPasswordField").classList.add("hidden");
- document.getElementById("confirmPasswordField").classList.add("hidden");
- recoveryButton.textContent="إرسال طلب الاستعادة";recoveryMessage.textContent="";recoveryMessage.className="";
-}
-function showResetPassword(){
- recoveryMode="update";loginScreen.classList.add("hidden");app.classList.add("hidden");recoveryScreen.classList.remove("hidden");
- document.getElementById("recoveryTitle").textContent="CREATE NEW PASSWORD";
- document.getElementById("recoveryDescription").textContent="أدخل كلمة المرور الجديدة لحسابك.";
- document.getElementById("recoveryUsernameField").classList.add("hidden");
- document.getElementById("newPasswordField").classList.remove("hidden");
- document.getElementById("confirmPasswordField").classList.remove("hidden");
- recoveryButton.textContent="تحديث كلمة المرور";recoveryMessage.textContent="";
-}
-document.getElementById("forgotPasswordBtn").addEventListener("click",showRecovery);
-document.getElementById("backToLogin").addEventListener("click",showLogin);
+$("logoutButton").onclick = signOut;
 
-recoveryForm.addEventListener("submit",async event=>{
- event.preventDefault();recoveryMessage.textContent="";recoveryMessage.className="";recoveryButton.disabled=true;
- try{
-  if(recoveryMode==="request"){
-   recoveryButton.textContent="جارٍ إرسال الطلب...";
-   const username=document.getElementById("recoveryUsername").value.trim();
-   const result=await fetch("/api/password/recovery",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username})});
-   const data=await result.json();if(!result.ok)throw new Error(data.error||"تعذر إرسال الطلب.");
-   recoveryMessage.className="success-message";
-   recoveryMessage.textContent=data.message||"إذا كانت بيانات الحساب صحيحة فستصلك رسالة الاستعادة على البريد المرتبط به.";
-  }else{
-   const password=document.getElementById("newRecoveryPassword").value;
-   const confirm=document.getElementById("confirmRecoveryPassword").value;
-   if(password.length<12)throw new Error("كلمة المرور يجب أن تكون 12 حرفًا على الأقل.");
-   if(password!==confirm)throw new Error("كلمتا المرور غير متطابقتين.");
-   if(!recoveryAccessToken)throw new Error("رابط الاستعادة غير مكتمل أو انتهت صلاحيته.");
-   recoveryButton.textContent="جارٍ تحديث كلمة المرور...";
-   const response=await fetch("/api/password/update",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({access_token:recoveryAccessToken,password})});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر تحديث كلمة المرور.");
-   recoveryMessage.className="success-message";recoveryMessage.textContent="تم تحديث كلمة المرور. يمكنك الآن تسجيل الدخول.";
-   recoveryForm.reset();recoveryAccessToken=null;
-   setTimeout(showLogin,2500);
-  }
- }catch(error){recoveryMessage.className="error";recoveryMessage.textContent=error.message}
- finally{recoveryButton.disabled=false;recoveryButton.textContent=recoveryMode==="request"?"إرسال طلب الاستعادة":"تحديث كلمة المرور"}
+$("navigation").addEventListener("click", event => {
+    const button = event.target.closest("[data-page]");
+
+    if (!button) return;
+
+    document.querySelectorAll("#navigation button")
+        .forEach(item => item.classList.remove("active"));
+
+    button.classList.add("active");
+
+    renderPage(button.dataset.page);
 });
 
-async function checkRecoveryLink(){
- const params=new URLSearchParams(location.search),code=params.get("code");
- const hash=new URLSearchParams(location.hash.replace(/^#/,""));
- const hashToken=hash.get("access_token"),type=hash.get("type");
- if(type==="recovery"&&hashToken){recoveryAccessToken=hashToken;showResetPassword();return}
- if(code){
-  showResetPassword();recoveryMessage.textContent="جارٍ التحقق من رابط الاستعادة...";
-  try{
-   const response=await fetch("/api/password/exchange",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({code})});
-   const data=await response.json();if(!response.ok)throw new Error(data.error||"تعذر التحقق من الرابط.");
-   recoveryAccessToken=data.access_token;recoveryMessage.textContent="";
-   history.replaceState({},document.title,"/reset-password");
-  }catch(error){recoveryMessage.className="error";recoveryMessage.textContent=error.message;recoveryButton.disabled=true}
- }
+function setPage(title, html) {
+    $("pageTitle").innerHTML =
+        escapeHTML(title) +
+        `<small>${new Date().toLocaleString("en-US")}</small>`;
+
+    $("pageContent").innerHTML = html;
 }
 
-async function loadDashboard(){const result=await api("/api/dashboard");dashboardData=result;return result}
-function dashboardTemplate(data){
- const s=data.statistics||{};
- return `<div class="eyebrow">FBI COMMAND / OVERVIEW</div>
- <h1 class="page-title">لوحة القيادة</h1>
- <p class="page-desc">مرحبًا ${escapeHTML(currentUser.display_name||currentUser.username)}، هذه نظرة عامة على نظام المحاكاة.</p>
- <div class="stats">
- ${stat(s.totalMembers,"إجمالي الأعضاء","REGISTERED MEMBERS")}
- ${stat(s.owners,"المالكون","OWNER ACCOUNTS")}
- ${stat(s.admins,"الإداريون","ADMIN ACCOUNTS")}
- ${stat(s.supervisors,"المشرفون","SUPERVISOR ACCOUNTS")}
- ${stat(s.agents,"الأعضاء","AGENT ACCOUNTS")}
- </div>
- <div class="grid-two">
- <div class="panel"><h3>مركز النظام</h3><div class="status-line"><i class="status-dot online"></i>النظام متصل</div>
- <p class="page-desc" style="margin-top:12px">إصدار النظام: ${escapeHTML(data.version||"2.0.0")}</p><p class="page-desc">قاعدة البيانات: Supabase</p></div>
- <div class="panel"><h3>حسابك الحالي</h3><p class="page-desc">الاسم: ${escapeHTML(currentUser.display_name||currentUser.username)}</p>
- <p class="page-desc">اسم المستخدم: ${escapeHTML(currentUser.username)}</p><p class="page-desc">الصلاحية: ${escapeHTML(currentUser.role)}</p></div></div>
- <div class="panel"><h3>الوصول السريع</h3><div class="action-row">
- <button class="action-btn dark" data-open-page="ملفي الشخصي">ملفي الشخصي</button>
- ${isOwner()?'<button class="action-btn" data-open-page="إدارة الأعضاء">إدارة الأعضاء</button><button class="action-btn dark" data-open-page="إنشاء حساب عضو">إنشاء حساب</button>':""}
- <button class="action-btn dark" data-open-page="عن النظام">عن النظام</button></div></div>`;
+function stat(label, value, icon) {
+    return `
+        <div class="stat">
+            <span class="icon">${icon}</span>
+            <small>${escapeHTML(label)}</small>
+            <strong>${value ?? 0}</strong>
+            <small>Database records</small>
+        </div>
+    `;
 }
-function stat(value,label,sub){return `<div class="stat"><strong>${Number(value??0)}</strong><span>${label}</span><small>${sub}</small></div>`}
-async function renderDashboard(){
- pageContent.innerHTML='<div class="panel"><p class="page-desc">جارٍ تحميل إحصائيات النظام...</p></div>';
- try{pageContent.innerHTML=dashboardTemplate(await loadDashboard())}
- catch(error){pageContent.innerHTML=`<h1 class="page-title">لوحة القيادة</h1><div class="panel"><p class="error">${escapeHTML(error.message)}</p><button class="action-btn dark" id="retryDashboard">إعادة المحاولة</button></div>`;document.getElementById("retryDashboard").onclick=renderDashboard}
+
+function makeTable(headers, rows) {
+    return `
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        ${headers.map(header =>
+                            `<th>${escapeHTML(header)}</th>`
+                        ).join("")}
+                    </tr>
+                </thead>
+                <tbody>
+                    ${rows.length ? rows.join("") :
+                        `<tr><td colspan="${headers.length}">
+                            <div class="empty">No records found.</div>
+                        </td></tr>`
+                    }
+                </tbody>
+            </table>
+        </div>
+    `;
 }
-function profileTemplate(){
- return `<div class="eyebrow">ACCOUNT / PROFILE</div><h1 class="page-title">ملفي الشخصي</h1><p class="page-desc">معلومات حسابك في النظام.</p><div class="panel"><h3>بيانات الحساب</h3><div class="grid-two">
- ${info("الاسم الظاهر",currentUser.display_name||"غير محدد")}${info("اسم المستخدم",currentUser.username)}
- ${info("الصلاحية",currentUser.role)}${info("معرف الحساب",currentUser.id)}
- </div></div>`;
+
+async function renderPage(page) {
+    try {
+        if (page === "dashboard") {
+            const data = await api("/dashboard");
+
+            setPage("Dashboard", `
+                <section class="hero">
+                    <div class="kicker">NATIONAL CONTROL CENTER</div>
+
+                    <h2>Welcome to FBI Command</h2>
+
+                    <p>
+                        Welcome, ${escapeHTML(currentUser.display_name)}.
+                        Access your administration workspace,
+                        review reports and manage your assigned departments.
+                    </p>
+
+                    <div class="hero-tags">
+                        <span class="tag">● System Online</span>
+                        <span class="tag">Role: ${escapeHTML(currentUser.role)}</span>
+                        <span class="tag">${new Date().toLocaleDateString("en-US")}</span>
+                    </div>
+                </section>
+
+                <div class="section-head">
+                    <div>
+                        <h2>Office Overview</h2>
+                        <p>Live database statistics</p>
+                    </div>
+                </div>
+
+                <div class="grid">
+                    ${stat("Total Members", data.members, "♙")}
+                    ${stat("Total Reports", data.reports, "▤")}
+                    ${stat("Open Cases", data.open_cases, "◎")}
+                    ${stat("Equipment Items", data.equipment, "◇")}
+                </div>
+
+                <div class="two-col">
+                    <div class="panel">
+                        <h3>Recent Reports</h3>
+                        ${
+                            data.latest_reports.length
+                            ? data.latest_reports.map(item => `
+                                <div class="list-row">
+                                    <span>${escapeHTML(item.title)}</span>
+                                    <span class="badge">${escapeHTML(item.status)}</span>
+                                </div>
+                            `).join("")
+                            : `<div class="empty">No reports available.</div>`
+                        }
+                    </div>
+
+                    <div class="panel">
+                        <h3>Latest Announcements</h3>
+                        ${
+                            data.latest_announcements.length
+                            ? data.latest_announcements.map(item => `
+                                <div class="list-row">
+                                    <span>${escapeHTML(item.title)}</span>
+                                    <span>${new Date(item.created_at).toLocaleDateString("en-US")}</span>
+                                </div>
+                            `).join("")
+                            : `<div class="empty">No announcements available.</div>`
+                        }
+                    </div>
+                </div>
+            `);
+
+            return;
+        }
+
+        if (page === "departments") {
+            setPage("Departments", `
+                <div class="notice">
+                    70 departments organized into 7 administrative divisions.
+                </div>
+
+                ${departments.map((group, groupIndex) => `
+                    <div class="section-head">
+                        <div>
+                            <h2>${escapeHTML(group.name)}</h2>
+                            <p>${group.sections.length} Departments</p>
+                        </div>
+                    </div>
+
+                    <div class="dept-grid">
+                        ${group.sections.map((name, index) => `
+                            <div class="dept-card"
+                                 data-department="${escapeHTML(name)}">
+
+                                <small>
+                                    SECTION ${String(groupIndex * 10 + index + 1).padStart(2, "0")}
+                                </small>
+
+                                <strong>${escapeHTML(name)}</strong>
+
+                                <small>OPEN DEPARTMENT →</small>
+                            </div>
+                        `).join("")}
+                    </div>
+                `).join("")}
+            `);
+
+            document.querySelectorAll("[data-department]")
+                .forEach(card => {
+                    card.onclick = () => {
+                        openDepartment(card.dataset.department);
+                    };
+                });
+
+            return;
+        }
+
+        if (page === "settings") {
+            setPage("System Settings", `
+                <div class="panel">
+                    <h3>Account Information</h3>
+
+                    <div class="list-row">
+                        <span>Username</span>
+                        <strong>${escapeHTML(currentUser.username)}</strong>
+                    </div>
+
+                    <div class="list-row">
+                        <span>Display Name</span>
+                        <strong>${escapeHTML(currentUser.display_name)}</strong>
+                    </div>
+
+                    <div class="list-row">
+                        <span>Role</span>
+                        <strong>${escapeHTML(currentUser.role)}</strong>
+                    </div>
+
+                    <div class="notice">
+                        Sensitive account permissions are controlled by the server.
+                    </div>
+                </div>
+            `);
+
+            return;
+        }
+
+        await renderDataPage(page);
+
+    } catch (error) {
+        setPage("Unable to Load Page", `
+            <div class="notice">${escapeHTML(error.message)}</div>
+            <button class="btn secondary" onclick="renderPage('${page}')">
+                Retry
+            </button>
+        `);
+    }
 }
-function info(label,value){return `<div class="info-box"><strong>${label}</strong><span>${escapeHTML(value)}</span></div>`}
-async function renderMembers(){
- if(!isOwner()){pageContent.innerHTML='<h1 class="page-title">إدارة الأعضاء</h1><div class="panel"><p class="error">هذه الصفحة متاحة للمالك فقط.</p></div>';return}
- pageContent.innerHTML='<h1 class="page-title">إدارة الأعضاء</h1><div class="panel"><p class="page-desc">جارٍ تحميل قائمة الأعضاء...</p></div>';
- try{const result=await api("/api/admin/users");membersData=result.users||[];renderMembersTable()}
- catch(error){pageContent.innerHTML=`<h1 class="page-title">إدارة الأعضاء</h1><div class="panel"><p class="error">${escapeHTML(error.message)}</p><button class="action-btn dark" id="retryMembers">إعادة المحاولة</button></div>`;document.getElementById("retryMembers").onclick=renderMembers}
+
+function openDepartment(name) {
+    setPage(name, `
+        <div class="panel">
+            <h3>${escapeHTML(name)}</h3>
+
+            <p class="description">
+                Department workspace within the FBI Command Roleplay platform.
+            </p>
+
+            <div class="notice">
+                Use the operational modules to manage reports, cases and requests.
+                Additional department-specific workflows can be added here.
+            </div>
+
+            <button class="btn" onclick="renderPage('reports')">
+                Open Reports
+            </button>
+
+            <button class="btn secondary" onclick="renderPage('cases')">
+                Open Cases
+            </button>
+        </div>
+    `);
 }
-function renderMembersTable(){
- pageContent.innerHTML=`<div class="eyebrow">OWNER / MEMBERS</div><h1 class="page-title">إدارة الأعضاء</h1><p class="page-desc">إدارة وعرض حسابات الأعضاء المسجلة.</p>
- <div class="panel"><div class="panel-head"><h3>قائمة الأعضاء (${membersData.length})</h3><input class="search-box" id="memberSearch" placeholder="ابحث باسم المستخدم أو الاسم الظاهر"></div>
- <div class="table-wrap"><table><thead><tr><th>اسم المستخدم</th><th>الاسم الظاهر</th><th>الصلاحية</th></tr></thead><tbody id="membersTableBody"></tbody></table></div></div>`;
- const search=document.getElementById("memberSearch");search.addEventListener("input",()=>fillMembersTable(search.value));fillMembersTable("");
+
+const configs = {
+    reports: {
+        title: "Reports",
+        endpoint: "/reports",
+        fields: [
+            ["title", "Report Title"],
+            ["category", "Report Category"],
+            ["details", "Report Details", "textarea"]
+        ],
+        headers: ["Title", "Category", "Status", "Created"],
+        row: item => `
+            <tr>
+                <td>${escapeHTML(item.title)}</td>
+                <td>${escapeHTML(item.category)}</td>
+                <td>${escapeHTML(item.status)}</td>
+                <td>${new Date(item.created_at).toLocaleDateString("en-US")}</td>
+            </tr>
+        `
+    },
+
+    cases: {
+        title: "Case Management",
+        endpoint: "/cases",
+        fields: [
+            ["title", "Case Title"],
+            ["case_number", "Case Number"],
+            ["details", "Case Details", "textarea"],
+            ["status", "Status", "select",
+                ["Open", "Under Review", "Pending", "Closed"]]
+        ],
+        headers: ["Case Number", "Title", "Status", "Created"],
+        row: item => `
+            <tr>
+                <td>${escapeHTML(item.case_number)}</td>
+                <td>${escapeHTML(item.title)}</td>
+                <td>${escapeHTML(item.status)}</td>
+                <td>${new Date(item.created_at).toLocaleDateString("en-US")}</td>
+            </tr>
+        `
+    },
+
+    equipment: {
+        title: "Equipment Center",
+        endpoint: "/equipment",
+        fields: [
+            ["name", "Item Name"],
+            ["description", "Description", "textarea"],
+            ["image_url", "Image URL"]
+        ],
+        headers: ["Item", "Description", "Added By", "Created"],
+        row: item => `
+            <tr>
+                <td>${escapeHTML(item.name)}</td>
+                <td>${escapeHTML(item.description)}</td>
+                <td>${escapeHTML(item.created_by_name)}</td>
+                <td>${new Date(item.created_at).toLocaleDateString("en-US")}</td>
+            </tr>
+        `
+    },
+
+    requests: {
+        title: "Requests",
+        endpoint: "/requests",
+        fields: [
+            ["title", "Request Title"],
+            ["details", "Request Details", "textarea"]
+        ],
+        headers: ["Title", "Submitted By", "Status", "Created"],
+        row: item => `
+            <tr>
+                <td>${escapeHTML(item.title)}</td>
+                <td>${escapeHTML(item.created_by_name)}</td>
+                <td>${escapeHTML(item.status)}</td>
+                <td>${new Date(item.created_at).toLocaleDateString("en-US")}</td>
+            </tr>
+        `
+    },
+
+    announcements: {
+        title: "Announcements",
+        endpoint: "/announcements",
+        fields: [
+            ["title", "Announcement Title"],
+            ["body", "Announcement Content", "textarea"]
+        ],
+        headers: ["Title", "Published By", "Created"],
+        row: item => `
+            <tr>
+                <td>${escapeHTML(item.title)}</td>
+                <td>${escapeHTML(item.created_by_name)}</td>
+                <td>${new Date(item.created_at).toLocaleDateString("en-US")}</td>
+            </tr>
+        `
+    }
+};
+
+async function renderDataPage(page) {
+    if (page === "members") {
+        if (!["OWNER", "DIRECTOR", "DEPUTY DIRECTOR", "ADMIN"]
+            .includes(currentUser.role)) {
+
+            setPage("Members", `
+                <div class="notice">
+                    You do not have permission to view member management.
+                </div>
+            `);
+
+            return;
+        }
+
+        const data = await api("/admin/users");
+
+        setPage("Member Management", `
+            <div class="section-head">
+                <div>
+                    <h2>Member Accounts</h2>
+                    <p>Manage system members and account roles.</p>
+                </div>
+
+                ${isOwner() ? `
+                    <button class="btn" id="addMember">
+                        + Create Member
+                    </button>
+                ` : ""}
+            </div>
+
+            <div id="memberForm"></div>
+
+            ${makeTable(
+                ["Username", "Display Name", "Role", "Status"],
+                data.users.map(item => `
+                    <tr>
+                        <td>${escapeHTML(item.username)}</td>
+                        <td>${escapeHTML(item.display_name)}</td>
+                        <td>${escapeHTML(item.role)}</td>
+                        <td>${item.active === false ? "Disabled" : "Active"}</td>
+                    </tr>
+                `)
+            )}
+        `);
+
+        if ($("addMember")) {
+            $("addMember").onclick = () => {
+                $("memberForm").innerHTML = `
+                    <div class="panel" style="margin-bottom:15px">
+                        <h3>Create Member Account</h3>
+
+                        <form id="memberCreate" class="form-grid">
+
+                            <div class="field">
+                                <label>Username</label>
+                                <input name="username" required>
+                            </div>
+
+                            <div class="field">
+                                <label>Display Name</label>
+                                <input name="display_name" required>
+                            </div>
+
+                            <div class="field">
+                                <label>Temporary Password</label>
+                                <input name="password"
+                                       type="password"
+                                       minlength="8"
+                                       required>
+                            </div>
+
+                            <div class="field">
+                                <label>Role</label>
+                                <select name="role">
+                                    <option>AGENT</option>
+                                    <option>SUPERVISOR</option>
+                                    <option>ADMIN</option>
+                                </select>
+                            </div>
+
+                            <div class="wide">
+                                <button class="btn">Create Account</button>
+                            </div>
+
+                        </form>
+                    </div>
+                `;
+
+                $("memberCreate").onsubmit = async event => {
+                    event.preventDefault();
+
+                    const form = Object.fromEntries(
+                        new FormData(event.target)
+                    );
+
+                    try {
+                        await api("/admin/users", {
+                            method: "POST",
+                            body: JSON.stringify(form)
+                        });
+
+                        showToast("Member account created.");
+                        renderPage("members");
+
+                    } catch (error) {
+                        showToast(error.message);
+                    }
+                };
+            };
+        }
+
+        return;
+    }
+
+    if (page === "notifications" || page === "logs") {
+        const endpoint = page === "logs" ? "/logs" : "/notifications";
+        const data = await api(endpoint);
+
+        const items = page === "logs"
+            ? data.logs
+            : data.notifications;
+
+        setPage(
+            page === "logs" ? "Activity Logs" : "Notifications",
+            items.length
+                ? items.map(item => `
+                    <div class="panel" style="margin-bottom:10px">
+                        <div class="list-row">
+                            <strong>${escapeHTML(item.action || item.title || "Notification")}</strong>
+                            <span>${new Date(item.created_at).toLocaleString("en-US")}</span>
+                        </div>
+                        <p class="description">
+                            ${escapeHTML(item.details || item.body || "")}
+                        </p>
+                    </div>
+                `).join("")
+                : `<div class="empty">No records available.</div>`
+        );
+
+        return;
+    }
+
+    const config = configs[page];
+
+    if (!config) {
+        setPage("Module", `
+            <div class="empty">This module is not available yet.</div>
+        `);
+        return;
+    }
+
+    const data = await api(config.endpoint);
+
+    setPage(config.title, `
+        <div class="section-head">
+            <div>
+                <h2>${config.title}</h2>
+                <p>Manage and review database records.</p>
+            </div>
+
+            <button class="btn" id="newRecord">
+                + Create New
+            </button>
+        </div>
+
+        <div id="recordForm"></div>
+
+        ${makeTable(
+            config.headers,
+            (data.items || []).map(config.row)
+        )}
+    `);
+
+    $("newRecord").onclick = () => {
+        $("recordForm").innerHTML = `
+            <div class="panel" style="margin-bottom:15px">
+                <h3>Create New Record</h3>
+
+                <form id="recordCreate" class="form-grid">
+
+                    ${config.fields.map(field => `
+                        <div class="field ${field[2] === "textarea" ? "wide" : ""}">
+                            <label>${field[1]}</label>
+
+                            ${
+                                field[2] === "textarea"
+                                ? `<textarea name="${field[0]}" rows="4" required></textarea>`
+                                : field[2] === "select"
+                                ? `<select name="${field[0]}">
+                                    ${field[3].map(option =>
+                                        `<option>${option}</option>`
+                                    ).join("")}
+                                   </select>`
+                                : `<input name="${field[0]}"
+                                          ${field[0] === "image_url" ? "" : "required"}>`
+                            }
+                        </div>
+                    `).join("")}
+
+                    <div class="wide">
+                        <button class="btn">Save Record</button>
+                        <button type="button"
+                                class="btn secondary"
+                                onclick="document.getElementById('recordForm').innerHTML=''">
+                            Cancel
+                        </button>
+                    </div>
+
+                </form>
+            </div>
+        `;
+
+        $("recordCreate").onsubmit = async event => {
+            event.preventDefault();
+
+            const form = Object.fromEntries(
+                new FormData(event.target)
+            );
+
+            try {
+                await api(config.endpoint, {
+                    method: "POST",
+                    body: JSON.stringify(form)
+                });
+
+                showToast("Record saved successfully.");
+                renderPage(page);
+
+            } catch (error) {
+                showToast(error.message);
+            }
+        };
+    };
 }
-function fillMembersTable(query){
- const body=document.getElementById("membersTableBody"),q=query.trim().toLowerCase();
- const filtered=membersData.filter(m=>String(m.username||"").toLowerCase().includes(q)||String(m.display_name||"").toLowerCase().includes(q));
- body.innerHTML=filtered.length?filtered.map(m=>`<tr><td>${escapeHTML(m.username)}</td><td>${escapeHTML(m.display_name||"—")}</td><td><span class="badge">${escapeHTML(m.role)}</span></td></tr>`).join(""):'<tr><td colspan="3"><div class="empty-state">لا توجد نتائج مطابقة.</div></td></tr>';
-}
-function renderCreateUser(){
- if(!isOwner()){pageContent.innerHTML='<h1 class="page-title">إنشاء حساب</h1><div class="panel"><p class="error">هذه الصلاحية للمالك فقط.</p></div>';return}
- pageContent.innerHTML=`<div class="eyebrow">OWNER / CREATE ACCOUNT</div><h1 class="page-title">إنشاء حساب عضو</h1><p class="page-desc">إنشاء حساب جديد داخل نظام المحاكاة.</p>
- <div class="panel"><form id="createUserForm"><div class="form-grid">
- <div class="field"><label for="newUsername">اسم المستخدم</label><input id="newUsername" required minlength="3" maxlength="24" pattern="[a-zA-Z0-9._-]+" placeholder="مثال: member01"></div>
- <div class="field"><label for="newDisplayName">الاسم الظاهر</label><input id="newDisplayName" required minlength="2" maxlength="60" placeholder="الاسم داخل النظام"></div>
- <div class="field"><label for="newPassword">كلمة المرور</label><input id="newPassword" type="password" required minlength="12" autocomplete="new-password" placeholder="12 حرفًا على الأقل"></div>
- <div class="field"><label for="newRole">الصلاحية</label><select id="newRole"><option value="AGENT">AGENT</option><option value="SUPERVISOR">SUPERVISOR</option><option value="ADMIN">ADMIN</option></select></div></div>
- <div class="form-actions"><button class="action-btn" id="createUserButton" type="submit">إنشاء الحساب</button><button class="action-btn dark" type="reset">مسح الحقول</button></div><div id="createUserMessage"></div></form></div>`;
- document.getElementById("createUserForm").addEventListener("submit",createUser);
-}
-async function createUser(event){
- event.preventDefault();const button=document.getElementById("createUserButton"),message=document.getElementById("createUserMessage");
- button.disabled=true;button.textContent="جارٍ الإنشاء...";message.textContent="";
- const payload={username:document.getElementById("newUsername").value.trim().toLowerCase(),display_name:document.getElementById("newDisplayName").value.trim(),password:document.getElementById("newPassword").value,role:document.getElementById("newRole").value};
- try{const result=await api("/api/admin/users",{method:"POST",body:JSON.stringify(payload)});message.className="success-message";message.textContent=result.message||"تم إنشاء الحساب بنجاح.";document.getElementById("createUserForm").reset();notify("تم إنشاء حساب العضو")}
- catch(error){message.className="error";message.textContent=error.message}
- finally{button.disabled=false;button.textContent="إنشاء الحساب"}
-}
-async function renderSystemStatus(){
- pageContent.innerHTML='<h1 class="page-title">حالة النظام</h1><div class="panel"><p class="page-desc">جارٍ فحص الاتصال...</p></div>';
- try{const response=await fetch("/api/health"),result=await response.json();
- pageContent.innerHTML=`<div class="eyebrow">SYSTEM / STATUS</div><h1 class="page-title">حالة النظام</h1><div class="panel"><div class="status-line"><i class="status-dot online"></i>النظام يعمل</div><div class="grid-two" style="margin-top:18px">
- ${info("اسم النظام",result.system)}${info("الإصدار",result.version)}${info("الخادم",response.ok?"متصل":"غير متصل")}${info("قاعدة البيانات","Supabase")}</div></div>`}
- catch{pageContent.innerHTML='<h1 class="page-title">حالة النظام</h1><div class="panel"><p class="error">تعذر فحص النظام.</p></div>'}
-}
-function renderAbout(){
- pageContent.innerHTML=`<div class="eyebrow">PROJECT / ABOUT</div><h1 class="page-title">عن النظام</h1><p class="page-desc">تعرف على مشروع FBI COMMAND.</p>
- <div class="panel about-card"><div class="about-logo">FBI</div><h2>FBI COMMAND</h2><p class="page-desc">CONTROL & MANAGEMENT SYSTEM</p>
- <div style="height:25px"></div><div class="founder-name">Turki Saud Alzahrani</div><div class="founder-role">Founder & Developer</div>
- <div style="height:22px"></div><span class="badge">FOUNDER</span><p class="page-desc" style="margin-top:22px">منصة محاكاة مستقلة لإدارة الأعضاء والأنشطة والتقارير والملفات الافتراضية ضمن بيئة لعب الأدوار.</p>
- <p class="page-desc" style="margin-top:20px">All Rights Reserved © 2026 FBI COMMAND</p></div>`;
-}
-function renderPlaceholder(name){
- pageContent.innerHTML=`<div class="eyebrow">FBI COMMAND / MODULE</div><h1 class="page-title">${escapeHTML(name)}</h1><p class="page-desc">قسم ${escapeHTML(name)} في نظام FBI COMMAND.</p>
- <div class="panel"><h3>${escapeHTML(name)}</h3><p class="page-desc">هذا القسم موجود ضمن هيكل النظام. سيتم تفعيل وظائفه وربطه بقاعدة البيانات في مرحلة التطوير المخصصة له.</p><div class="action-row"><span class="badge">MODULE REGISTERED</span><span class="badge">UNDER DEVELOPMENT</span></div></div>`;
-}
-async function showPage(name){
- document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===name));
- document.getElementById("sidebar").classList.remove("open");
- if(name==="الرئيسية"||name==="لوحة القيادة")await renderDashboard();
- else if(name==="ملفي الشخصي"||name==="إعدادات الحساب")pageContent.innerHTML=profileTemplate();
- else if(name==="إدارة الأعضاء"||name==="إدارة الحسابات")await renderMembers();
- else if(name==="إنشاء حساب عضو")renderCreateUser();
- else if(name==="عن النظام")renderAbout();
- else if(name==="حالة النظام")await renderSystemStatus();
- else renderPlaceholder(name);
-}
-document.querySelectorAll("[data-page]").forEach(b=>b.addEventListener("click",()=>showPage(b.dataset.page)));
-document.querySelectorAll("[data-group]").forEach(b=>b.addEventListener("click",()=>document.getElementById(b.dataset.group).classList.toggle("hidden")));
-pageContent.addEventListener("click",event=>{const b=event.target.closest("[data-open-page]");if(b)showPage(b.dataset.openPage)});
-document.getElementById("menuBtn").addEventListener("click",()=>document.getElementById("sidebar").classList.toggle("open"));
-document.getElementById("logoutBtn").addEventListener("click",showLogin);
-checkRecoveryLink();
+
+// Restore session
+
+(async function restoreSession() {
+    if (!token) return;
+
+    try {
+        const data = await api("/me");
+        currentUser = data.profile;
+        showApplication();
+    } catch {
+        signOut();
+    }
+})();
+
+$("currentDate").textContent =
+    new Date().toLocaleString("en-US");
+
 </script>
+
 </body>
 </html>
