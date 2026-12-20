@@ -5,9 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>FBI CJIS // Federal Command Terminal</title>
   <link rel="stylesheet" href="app.css" />
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 </head>
 <body class="cjis-bg">
   <!-- AUTH SCREEN -->
@@ -18,16 +15,16 @@
         <span id="utcClock" class="mono">00:00:00 UTC</span>
       </div>
       <h1>FBI FEDERAL TERMINAL</h1>
-      <p class="muted">Authorized Personnel Only — Sign in to access Command Operations.</p>
+      <p class="muted">Authorized Personnel Only — Sign in with your Agent Username and Passcode.</p>
 
       <form id="loginForm" class="stack">
         <label>
-          <span>Agent Email</span>
-          <input id="loginEmail" type="email" required placeholder="owner@fbi-ops.local" />
+          <span>Agent Username</span>
+          <input id="loginUsername" type="text" required autocomplete="username" placeholder="owner" />
         </label>
         <label>
           <span>Passcode / Password</span>
-          <input id="loginPassword" type="password" required placeholder="••••••••" />
+          <input id="loginPassword" type="password" required autocomplete="current-password" placeholder="••••••••" />
         </label>
         <button type="submit" class="btn primary">AUTHENTICATE</button>
       </form>
@@ -52,7 +49,7 @@
       </nav>
 
       <div class="sidebar-footer">
-        <div id="sessionEmail" class="mono small"></div>
+        <div id="sessionUser" class="mono small"></div>
         <button id="logoutBtn" class="btn ghost">SIGN OUT</button>
       </div>
     </aside>
@@ -60,7 +57,7 @@
     <main class="main">
       <header class="topbar">
         <h2 id="tabTitle">Command Overview</h2>
-        <span id="connStatus" class="status-pill">CONNECTING...</span>
+        <span id="connStatus" class="status-pill">ONLINE // RAILWAY</span>
       </header>
 
       <!-- OVERVIEW -->
@@ -89,7 +86,7 @@
             <thead>
               <tr>
                 <th>Callsign</th>
-                <th>Email</th>
+                <th>Username</th>
                 <th>Rank</th>
                 <th>Status</th>
               </tr>
@@ -116,6 +113,7 @@
                 <th>Code</th>
                 <th>Summary</th>
                 <th>Status</th>
+                <th>Logged By</th>
               </tr>
             </thead>
             <tbody id="casesBody"></tbody>
@@ -127,11 +125,11 @@
       <section id="tab-accounts" class="tab-panel owner-only">
         <div class="card">
           <h3>Provision Agent Account (Owner Only)</h3>
-          <p class="muted">Uses a secondary Firebase Auth instance so your OWNER session stays active.</p>
+          <p class="muted">Create new agent credentials directly. Your OWNER session remains active.</p>
           <form id="createAccountForm" class="grid-2">
             <input id="newCallsign" type="text" required placeholder="Callsign (e.g. VANGUARD-04)" />
-            <input id="newEmail" type="email" required placeholder="agent@fbi-ops.local" />
-            <input id="newPassword" type="password" minlength="6" required placeholder="Initial Password (min 6)" />
+            <input id="newUsername" type="text" required placeholder="Username (e.g. agent01)" />
+            <input id="newPassword" type="password" minlength="4" required placeholder="Initial Password" />
             <select id="newRank">
               <option value="CADET">CADET</option>
               <option value="ANALYST">ANALYST</option>
