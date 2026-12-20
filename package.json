@@ -1,22 +1,11 @@
 {
-  "terminalName": "FBI CJIS // Federal Command Terminal",
-  "ownerEmails": [
-    "REPLACE_WITH_YOUR_OWNER_EMAIL@example.com"
-  ],
-  "defaultRank": "CADET",
-  "ranks": [
-    "OWNER",
-    "COMMANDER",
-    "SPECIAL_AGENT",
-    "ANALYST",
-    "CADET"
-  ],
-  "firebase": {
-    "apiKey": "YOUR_API_KEY",
-    "authDomain": "YOUR_PROJECT.firebaseapp.com",
-    "projectId": "YOUR_PROJECT_ID",
-    "storageBucket": "YOUR_PROJECT.appspot.com",
-    "messagingSenderId": "YOUR_SENDER_ID",
-    "appId": "YOUR_APP_ID"
+  "name": "fbi-cjis-terminal",
+  "version": "1.0.0",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
   }
 }
