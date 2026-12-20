@@ -10,6 +10,11 @@ const SUPABASE_URL = process.env.SUPABASE_URL;
 const PUBLIC_KEY = process.env.SUPABASE_PUBLISHABLE_KEY;
 const SECRET_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
+const APP_URL = (
+  process.env.APP_URL ||
+  "https://fbi-command-production.up.railway.app"
+).replace(/\/+$/, "");
+
 if (!SUPABASE_URL || !PUBLIC_KEY || !SECRET_KEY) {
   console.error("Missing Supabase environment variables.");
   process.exit(1);
@@ -30,6 +35,7 @@ const admin = createClient(SUPABASE_URL, SECRET_KEY, {
 });
 
 const loginAttempts = new Map();
+const recoveryAttempts = new Map();
 
 const ALLOWED_ROLES = [
   "ADMIN",
@@ -76,33 +82,44 @@ function getClientKey(req) {
   return req.socket.remoteAddress || "unknown";
 }
 
-function isLoginLimited(req) {
+function checkLimit(store, req, max, minutes) {
   const key = getClientKey(req);
-  const record = loginAttempts.get(key);
+  const now = Date.now();
+  const record = store.get(key);
 
-  if (!record) return false;
+  if (!record || now - record.startedAt > minutes * 60 * 1000) {
+    store.set(key, {
+      count: 0,
+      startedAt: now
+    });
 
-  if (Date.now() - record.startedAt > 10 * 60 * 1000) {
-    loginAttempts.delete(key);
     return false;
   }
 
-  return record.count >= 8;
+  return record.count >= max;
 }
 
-function recordLoginFailure(req) {
+function recordAttempt(store, req) {
   const key = getClientKey(req);
   const now = Date.now();
-  const record = loginAttempts.get(key);
+  const record = store.get(key);
 
-  if (!record || now - record.startedAt > 10 * 60 * 1000) {
-    loginAttempts.set(key, {
+  if (!record || now - record.startedAt > 15 * 60 * 1000) {
+    store.set(key, {
       count: 1,
       startedAt: now
     });
   } else {
     record.count++;
   }
+}
+
+function isLoginLimited(req) {
+  return checkLimit(loginAttempts, req, 8, 10);
+}
+
+function recordLoginFailure(req) {
+  recordAttempt(loginAttempts, req);
 }
 
 async function getUser(req) {
@@ -209,8 +226,11 @@ const server = http.createServer(async (req, res) => {
 
   try {
 
-    // الصفحة الرئيسية
-    if (req.method === "GET" && route === "/") {
+    // الصفحة الرئيسية وصفحة استعادة كلمة المرور
+    if (
+      req.method === "GET" &&
+      (route === "/" || route === "/reset-password")
+    ) {
       const file = path.join(__dirname, "index.html");
 
       return fs.readFile(file, (err, content) => {
@@ -234,7 +254,122 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, {
         status: "online",
         system: "FBI COMMAND",
-        version: "2.0.0"
+        version: "2.1.0"
+      });
+    }
+
+    // طلب استعادة كلمة المرور
+    if (
+      req.method === "POST" &&
+      route === "/api/password/recovery"
+    ) {
+      if (checkLimit(recoveryAttempts, req, 3, 15)) {
+        return send(res, 429, {
+          error: "طلبات كثيرة. حاول لاحقًا."
+        });
+      }
+
+      recordAttempt(recoveryAttempts, req);
+
+      const body = await readBody(req);
+
+      const username = String(body.username || "")
+        .trim()
+        .toLowerCase();
+
+      if (!/^[a-z0-9._-]{3,24}$/.test(username)) {
+        return send(res, 200, {
+          message: "إذا كان الحساب موجودًا فستصلك رسالة استعادة."
+        });
+      }
+
+      const { data: profile } = await admin
+        .from("profiles")
+        .select("id")
+        .eq("username", username)
+        .maybeSingle();
+
+      if (profile) {
+        const { data: account } =
+          await admin.auth.admin.getUserById(profile.id);
+
+        const email = account?.user?.email;
+
+        if (email) {
+          const redirectTo = APP_URL + "/reset-password";
+
+          const { error } =
+            await authClient.auth.resetPasswordForEmail(email, {
+              redirectTo
+            });
+
+          if (error) {
+            console.error("Recovery email error:", error.message);
+          }
+        }
+      }
+
+      return send(res, 200, {
+        message: "إذا كان الحساب موجودًا فستصلك رسالة استعادة."
+      });
+    }
+
+    // تعيين كلمة المرور الجديدة
+    if (
+      req.method === "POST" &&
+      route === "/api/password/update"
+    ) {
+      const body = await readBody(req);
+
+      const accessToken = String(body.access_token || "");
+      const newPassword = String(body.password || "");
+
+      if (!accessToken) {
+        return send(res, 400, {
+          error: "رابط الاستعادة غير صالح أو منتهي."
+        });
+      }
+
+      if (newPassword.length < 12) {
+        return send(res, 400, {
+          error: "كلمة المرور يجب أن تكون 12 حرفًا على الأقل."
+        });
+      }
+
+      if (newPassword.length > 128) {
+        return send(res, 400, {
+          error: "كلمة المرور طويلة جدًا."
+        });
+      }
+
+      // التحقق من رمز Supabase قبل تغيير كلمة المرور
+      const { data: authData, error: authError } =
+        await admin.auth.getUser(accessToken);
+
+      if (authError || !authData.user) {
+        return send(res, 401, {
+          error: "انتهت صلاحية رابط الاستعادة. اطلب رابطًا جديدًا."
+        });
+      }
+
+      const { error: updateError } =
+        await admin.auth.admin.updateUserById(
+          authData.user.id,
+          {
+            password: newPassword
+          }
+        );
+
+      if (updateError) {
+        console.error("Password update error:", updateError.message);
+
+        return send(res, 400, {
+          error: "تعذر تحديث كلمة المرور."
+        });
+      }
+
+      return send(res, 200, {
+        message: "تم تحديث كلمة المرور بنجاح."
       });
     }
 
@@ -355,7 +490,7 @@ const server = http.createServer(async (req, res) => {
 
       return send(res, 200, {
         system: "FBI COMMAND",
-        version: "2.0.0",
+        version: "2.1.0",
         founder: "Turki Saud Alzahrani",
         statistics: {
           totalMembers,
@@ -511,5 +646,5 @@ const server = http.createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
-  console.log("FBI COMMAND v2.0.0 running on port " + PORT);
+  console.log("FBI COMMAND v2.1.0 running on port " + PORT);
 });
