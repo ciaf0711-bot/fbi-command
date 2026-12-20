@@ -4,7 +4,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>FBI COMMAND</title>
+<meta name="theme-color" content="#050505">
+<title>FBI COMMAND | Control System</title>
 
 <style>
 :root{
@@ -14,21 +15,25 @@
   --line:#292929;
   --white:#f5f5f5;
   --muted:#929292;
+  --soft:#c8c8c8;
+  --danger:#b94c4c;
+  --success:#6caa80;
 }
 *{box-sizing:border-box}
 body{
   margin:0;
+  min-height:100vh;
   background:var(--bg);
   color:var(--white);
   font-family:Arial,Tahoma,sans-serif;
   overflow-x:hidden;
 }
-button,input{font:inherit}
+button,input,select{font:inherit}
 button{cursor:pointer}
 a{color:inherit;text-decoration:none}
 .hidden{display:none!important}
 
-/* الخلفية المتحركة */
+/* BACKGROUND */
 body::before{
   content:"FBI COMMAND     FBI COMMAND     FBI COMMAND";
   position:fixed;
@@ -46,7 +51,6 @@ body::before{
   line-height:2.5;
   color:rgba(255,255,255,.025);
   transform:rotate(-22deg);
-  white-space:normal;
   pointer-events:none;
   animation:backgroundMove 35s linear infinite;
 }
@@ -71,7 +75,7 @@ body::after{
   to{opacity:1}
 }
 
-/* صفحة الدخول */
+/* LOGIN */
 .login-screen{
   min-height:100vh;
   display:flex;
@@ -81,23 +85,23 @@ body::after{
 }
 .login-box{
   width:100%;
-  max-width:420px;
-  background:rgba(13,13,13,.94);
+  max-width:430px;
+  background:rgba(13,13,13,.96);
   border:1px solid #333;
-  padding:35px 25px;
+  padding:36px 26px;
   border-radius:14px;
   text-align:center;
   box-shadow:0 20px 80px #000;
   backdrop-filter:blur(12px);
-  animation:boxAppear .8s ease;
+  animation:boxAppear .7s ease;
 }
 @keyframes boxAppear{
   from{opacity:0;transform:translateY(20px)}
   to{opacity:1;transform:translateY(0)}
 }
 .logo{
-  width:82px;
-  height:82px;
+  width:84px;
+  height:84px;
   border:2px solid #aaa;
   border-radius:50%;
   display:grid;
@@ -108,7 +112,11 @@ body::after{
   letter-spacing:2px;
   box-shadow:0 0 25px #ffffff12;
 }
-h1{font-size:25px;letter-spacing:3px}
+.login-box h1{
+  font-size:27px;
+  letter-spacing:3px;
+  margin:0 0 10px;
+}
 .sub{color:var(--muted);font-size:13px;margin-bottom:28px}
 .field{text-align:right;margin-bottom:17px}
 .field label{
@@ -117,7 +125,7 @@ h1{font-size:25px;letter-spacing:3px}
   font-size:13px;
   margin-bottom:8px;
 }
-.field input{
+.field input,.field select{
   width:100%;
   padding:14px;
   background:#080808;
@@ -126,7 +134,7 @@ h1{font-size:25px;letter-spacing:3px}
   border-radius:7px;
   outline:none;
 }
-.field input:focus{border-color:#aaa}
+.field input:focus,.field select:focus{border-color:#aaa}
 .main-btn{
   width:100%;
   padding:14px;
@@ -138,27 +146,26 @@ h1{font-size:25px;letter-spacing:3px}
   transition:.2s;
 }
 .main-btn:hover{background:white;transform:translateY(-2px)}
+.main-btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
 .error{color:#ff7777;font-size:13px;margin-top:13px}
+.success-message{color:#8bc99d;font-size:13px;margin-top:13px}
 .notice{
   color:#777;
   font-size:11px;
   margin-top:22px;
   line-height:1.9;
 }
-
-/* روابط التواصل */
 .social-area{
   display:flex;
   justify-content:center;
-  gap:10px;
+  gap:9px;
   flex-wrap:wrap;
-  margin-top:24px;
+  margin-top:23px;
 }
 .social-link{
   display:inline-flex;
   align-items:center;
   justify-content:center;
-  gap:7px;
   padding:10px 13px;
   border:1px solid #333;
   background:#171717;
@@ -167,57 +174,58 @@ h1{font-size:25px;letter-spacing:3px}
   font-size:12px;
   transition:.2s;
 }
-.social-link:hover{
-  background:#292929;
-  border-color:#888;
-  color:white;
-  transform:translateY(-3px);
-}
+.social-link:hover{background:#292929;border-color:#888}
 
-/* النظام */
+/* APP */
 .layout{min-height:100vh}
 .sidebar{
   position:fixed;
   right:0;
   top:0;
   bottom:0;
-  width:270px;
-  background:rgba(12,12,12,.97);
+  width:275px;
+  background:rgba(10,10,10,.98);
   border-left:1px solid var(--line);
   overflow-y:auto;
-  padding:18px 13px;
-  z-index:10;
+  padding:17px 13px;
+  z-index:20;
   backdrop-filter:blur(12px);
+  scrollbar-width:thin;
+  scrollbar-color:#444 transparent;
 }
 .brand{
-  padding:15px 10px 22px;
+  padding:16px 10px 22px;
   border-bottom:1px solid var(--line);
-  margin-bottom:18px;
+  margin-bottom:14px;
 }
-.brand strong{font-size:19px;letter-spacing:1px}
-.brand small{display:block;color:#888;margin-top:7px}
+.brand strong{font-size:20px;letter-spacing:1px}
+.brand small{display:block;color:#888;margin-top:7px;font-size:10px;letter-spacing:1px}
 .nav-title{
   color:#777;
-  font-size:11px;
+  font-size:10px;
   padding:14px 10px 7px;
+  letter-spacing:1px;
 }
 .nav-btn{
   width:100%;
   display:flex;
   align-items:center;
-  justify-content:space-between;
+  gap:9px;
   background:transparent;
-  color:#ccc;
+  color:#bbb;
   border:0;
-  padding:12px 10px;
+  padding:11px 10px;
   text-align:right;
   border-radius:6px;
+  font-size:13px;
+  transition:.15s;
 }
 .nav-btn:hover,.nav-btn.active{
   background:#242424;
   color:white;
 }
-.subnav{padding-right:13px}
+.nav-btn.active{border-right:2px solid #eee}
+.subnav{padding-right:12px}
 .subnav button{
   width:100%;
   display:block;
@@ -227,11 +235,18 @@ h1{font-size:25px;letter-spacing:3px}
   border:0;
   color:#999;
   border-radius:5px;
+  font-size:12px;
 }
-.subnav button:hover{background:#222;color:white}
+.subnav button:hover,.subnav button.active{background:#202020;color:white}
+.sidebar-bottom{
+  border-top:1px solid var(--line);
+  margin-top:20px;
+  padding-top:14px;
+}
 .content{
-  margin-right:270px;
-  padding:25px;
+  margin-right:275px;
+  padding:24px;
+  min-height:100vh;
 }
 .topbar{
   display:flex;
@@ -239,40 +254,33 @@ h1{font-size:25px;letter-spacing:3px}
   align-items:center;
   gap:12px;
   border-bottom:1px solid var(--line);
-  padding-bottom:18px;
+  padding-bottom:17px;
   margin-bottom:25px;
 }
-.user-info{color:#aaa;font-size:13px}
-.logout{
+.topbar-right,.topbar-left{
+  display:flex;
+  align-items:center;
+  gap:12px;
+}
+.user-info{color:#aaa;font-size:12px}
+.role-pill{
+  display:inline-block;
+  border:1px solid #444;
+  background:#171717;
+  padding:6px 10px;
+  border-radius:20px;
+  color:#ddd;
+  font-size:10px;
+}
+.logout,.secondary-btn{
   background:#222;
   color:white;
   border:1px solid #444;
   border-radius:6px;
   padding:9px 13px;
+  font-size:12px;
 }
-.page-title{font-size:25px;margin:0 0 8px}
-.page-desc{color:#888;font-size:13px;line-height:1.8}
-.panel{
-  background:rgba(16,16,16,.94);
-  border:1px solid var(--line);
-  border-radius:9px;
-  padding:20px;
-  margin-top:20px;
-}
-.stats{
-  display:grid;
-  grid-template-columns:repeat(3,minmax(0,1fr));
-  gap:12px;
-  margin-top:20px;
-}
-.stat{
-  background:#141414;
-  border:1px solid var(--line);
-  padding:18px;
-  border-radius:8px;
-}
-.stat strong{display:block;font-size:25px;margin-bottom:8px}
-.stat span{color:#888;font-size:12px}
+.logout:hover,.secondary-btn:hover{background:#333}
 .mobile-menu{
   display:none;
   background:#222;
@@ -281,333 +289,430 @@ h1{font-size:25px;letter-spacing:3px}
   padding:9px 12px;
   border-radius:6px;
 }
-footer{
-  color:#666;
-  font-size:11px;
-  margin-top:35px;
-  line-height:1.8;
+.page-title{font-size:25px;margin:0 0 8px}
+.page-desc{color:#888;font-size:13px;line-height:1.9;margin:0}
+.eyebrow{
+  color:#777;
+  font-size:10px;
+  letter-spacing:2px;
+  margin-bottom:10px;
 }
-.footer-social{
+.panel{
+  background:rgba(16,16,16,.95);
+  border:1px solid var(--line);
+  border-radius:9px;
+  padding:20px;
+  margin-top:18px;
+}
+.panel h3{font-size:15px;margin:0 0 14px}
+.panel-head{
   display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
   flex-wrap:wrap;
-  gap:9px;
-  margin-top:15px;
+  margin-bottom:14px;
 }
-.footer-social a{
+.stats{
+  display:grid;
+  grid-template-columns:repeat(5,minmax(0,1fr));
+  gap:12px;
+  margin-top:22px;
+}
+.stat{
+  background:linear-gradient(145deg,#171717,#101010);
+  border:1px solid var(--line);
+  padding:18px;
+  border-radius:8px;
+  min-height:112px;
+}
+.stat strong{display:block;font-size:27px;margin-bottom:10px}
+.stat span{color:#888;font-size:11px}
+.stat small{display:block;color:#666;font-size:10px;margin-top:7px}
+.grid-two{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:15px;
+}
+.grid-three{
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:12px;
+}
+.info-box{
+  background:#151515;
+  border:1px solid #292929;
+  padding:16px;
+  border-radius:8px;
+}
+.info-box strong{display:block;font-size:14px;margin-bottom:7px}
+.info-box span{font-size:11px;color:#888;line-height:1.8}
+.action-row{display:flex;gap:9px;flex-wrap:wrap;margin-top:15px}
+.action-btn{
+  background:#eee;
+  color:#111;
+  border:0;
+  border-radius:6px;
+  padding:10px 14px;
+  font-weight:bold;
+  font-size:12px;
+}
+.action-btn:hover{background:white}
+.action-btn.dark{
+  background:#242424;
+  color:#eee;
+  border:1px solid #444;
+}
+.action-btn.dark:hover{background:#333}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:520px}
+th,td{
+  padding:13px 11px;
+  text-align:right;
+  border-bottom:1px solid #292929;
+  font-size:12px;
+}
+th{color:#888;font-weight:normal}
+td{color:#ddd}
+.empty-state{
+  padding:25px;
+  text-align:center;
+  color:#777;
+  font-size:12px;
+  line-height:1.9;
+}
+.form-grid{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:0 14px;
+}
+.form-actions{display:flex;gap:10px;align-items:center}
+.status-line{
+  display:flex;
+  align-items:center;
+  gap:8px;
   color:#aaa;
   font-size:12px;
-  border-bottom:1px solid #444;
-  padding-bottom:4px;
 }
+.status-dot{
+  width:8px;height:8px;border-radius:50%;
+  background:#777;display:inline-block;
+}
+.status-dot.online{background:#75b88b;box-shadow:0 0 10px #75b88b55}
+.search-box{
+  width:100%;
+  max-width:300px;
+  padding:10px 12px;
+  background:#080808;
+  border:1px solid #333;
+  border-radius:6px;
+  color:white;
+  outline:none;
+}
+.search-box:focus{border-color:#888}
+.badge{
+  display:inline-block;
+  padding:5px 8px;
+  border-radius:4px;
+  border:1px solid #444;
+  background:#202020;
+  color:#ccc;
+  font-size:10px;
+}
+.about-card{
+  text-align:center;
+  padding:35px 20px;
+}
+.about-logo{
+  width:75px;height:75px;border:1px solid #888;
+  border-radius:50%;display:grid;place-items:center;
+  margin:0 auto 18px;font-weight:bold;font-size:22px;
+}
+.founder-name{font-size:23px;letter-spacing:1px;margin:12px 0}
+.founder-role{color:#999;font-size:12px}
+.toast{
+  position:fixed;
+  bottom:22px;
+  left:22px;
+  z-index:50;
+  padding:13px 17px;
+  background:#202020;
+  border:1px solid #444;
+  border-radius:7px;
+  color:white;
+  font-size:12px;
+  box-shadow:0 10px 30px #0008;
+}
+footer{
+  color:#666;
+  font-size:10px;
+  margin-top:35px;
+  line-height:1.9;
+  border-top:1px solid #222;
+  padding-top:17px;
+}
+.footer-social{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}
+.footer-social a{color:#aaa;font-size:11px;border-bottom:1px solid #444;padding-bottom:3px}
 .footer-social a:hover{color:white}
 
+@media(max-width:1100px){
+  .stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
 @media(max-width:800px){
   .sidebar{
-    width:260px;
+    width:275px;
     transform:translateX(100%);
     transition:.25s;
   }
   .sidebar.open{transform:translateX(0)}
-  .content{margin-right:0;padding:17px}
+  .content{margin-right:0;padding:16px}
   .mobile-menu{display:inline-block}
-  .stats{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .grid-three{grid-template-columns:1fr}
+}
+@media(max-width:520px){
+  .stats{grid-template-columns:1fr 1fr;gap:8px}
+  .stat{padding:13px;min-height:95px}
+  .stat strong{font-size:22px}
+  .grid-two,.form-grid{grid-template-columns:1fr}
+  .page-title{font-size:21px}
+  .topbar{align-items:flex-start}
+  .user-info{max-width:130px;line-height:1.7}
 }
 </style>
 </head>
 
 <body>
 
-<!-- شاشة تسجيل الدخول -->
+<!-- LOGIN -->
 <div id="loginScreen" class="login-screen">
   <div class="login-box">
-
     <div class="logo">FBI</div>
-
     <h1>FBI COMMAND</h1>
-    <div class="sub">نظام الإدارة والقيادة الافتراضي</div>
+    <div class="sub">CONTROL & MANAGEMENT SYSTEM</div>
 
     <form id="loginForm">
       <div class="field">
-        <label>اسم المستخدم</label>
+        <label for="username">اسم المستخدم</label>
         <input id="username" autocomplete="username"
-        required placeholder="أدخل اسم المستخدم">
+          required placeholder="أدخل اسم المستخدم">
       </div>
 
       <div class="field">
-        <label>كلمة المرور</label>
+        <label for="password">كلمة المرور</label>
         <input id="password" type="password"
-        autocomplete="current-password"
-        required placeholder="أدخل كلمة المرور">
+          autocomplete="current-password"
+          required placeholder="أدخل كلمة المرور">
       </div>
 
-      <button class="main-btn" type="submit">دخول النظام</button>
-      <div id="loginError" class="error"></div>
+      <button class="main-btn" id="loginButton" type="submit">
+        تسجيل الدخول
+      </button>
+      <div id="loginError" class="error" role="alert"></div>
     </form>
 
     <div class="social-area">
-      <a class="social-link"
-      href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj"
-      target="_blank" rel="noopener noreferrer">
-        TikTok
-      </a>
-
-      <a class="social-link"
-      href="https://discord.gg/hm4x5drWU"
-      target="_blank" rel="noopener noreferrer">
-        Discord
-      </a>
-
-      <a class="social-link"
-      href="https://www.youtube.com/@fbspkfbi"
-      target="_blank" rel="noopener noreferrer">
-        YouTube
-      </a>
+      <a class="social-link" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok</a>
+      <a class="social-link" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a class="social-link" href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube</a>
     </div>
 
     <div class="notice">
-      نظام محاكاة مستقل لأغراض لعب الأدوار والترفيه،
-      ولا يتبع مكتب التحقيقات الفيدرالي أو أي جهة حكومية.
+      نظام محاكاة مستقل لأغراض لعب الأدوار والترفيه.
+      لا يتبع مكتب التحقيقات الفيدرالي أو أي جهة حكومية.
     </div>
   </div>
 </div>
 
-<!-- واجهة النظام -->
+<!-- APPLICATION -->
 <div id="app" class="layout hidden">
 
-  <aside class="sidebar" id="sidebar">
+<aside class="sidebar" id="sidebar">
+  <div class="brand">
+    <strong>FBI COMMAND</strong>
+    <small>CONTROL & MANAGEMENT SYSTEM</small>
+  </div>
 
-    <div class="brand">
-      <strong>FBI COMMAND</strong>
-      <small>CONTROL & MANAGEMENT SYSTEM</small>
-    </div>
+  <div class="nav-title">MAIN MENU</div>
+  <button class="nav-btn active" data-page="الرئيسية">⌂ الرئيسية</button>
+  <button class="nav-btn" data-page="ملفي الشخصي">◉ ملفي الشخصي</button>
 
-    <div class="nav-title">القائمة الرئيسية</div>
-    <button class="nav-btn active" data-page="الرئيسية">⌂ الرئيسية</button>
+  <div class="nav-title">LEADERSHIP</div>
+  <button class="nav-btn" data-group="leadership">▸ القيادة والإدارة</button>
+  <div class="subnav hidden" id="leadership">
+    <button data-page="لوحة القيادة">لوحة القيادة</button>
+    <button data-page="إدارة الأعضاء">إدارة الأعضاء</button>
+    <button data-page="إدارة الرتب">إدارة الرتب</button>
+    <button data-page="الصلاحيات">الصلاحيات</button>
+    <button data-page="سجل القرارات">سجل القرارات</button>
+  </div>
 
-    <div class="nav-title">الإدارة والقيادة</div>
-    <button class="nav-btn" data-group="leadership">▸ القيادة والإدارة</button>
-    <div class="subnav hidden" id="leadership">
-      <button data-page="لوحة القيادة">لوحة القيادة</button>
-      <button data-page="إدارة الأعضاء">إدارة الأعضاء</button>
-      <button data-page="إدارة الرتب">إدارة الرتب</button>
-      <button data-page="الصلاحيات">الصلاحيات</button>
-      <button data-page="سجل القرارات">سجل القرارات</button>
-    </div>
+  <div class="nav-title">PERSONNEL</div>
+  <button class="nav-btn" data-group="people">▸ شؤون الأفراد</button>
+  <div class="subnav hidden" id="people">
+    <button data-page="ملفات الأعضاء">ملفات الأعضاء</button>
+    <button data-page="طلبات الانضمام">طلبات الانضمام</button>
+    <button data-page="الترقيات">الترقيات</button>
+    <button data-page="الإنذارات">الإنذارات</button>
+    <button data-page="الإجازات">الإجازات</button>
+    <button data-page="سجل الحضور">سجل الحضور</button>
+    <button data-page="سجل الغياب">سجل الغياب</button>
+  </div>
 
-    <div class="nav-title">شؤون الأفراد</div>
-    <button class="nav-btn" data-group="people">▸ شؤون الأفراد</button>
-    <div class="subnav hidden" id="people">
-      <button data-page="ملفات الأعضاء">ملفات الأعضاء</button>
-      <button data-page="طلبات الانضمام">طلبات الانضمام</button>
-      <button data-page="الترقيات">الترقيات</button>
-      <button data-page="الإنذارات">الإنذارات</button>
-      <button data-page="الإجازات">الإجازات</button>
-      <button data-page="سجل الحضور">سجل الحضور</button>
-      <button data-page="سجل الغياب">سجل الغياب</button>
-    </div>
+  <div class="nav-title">REPORTS & RECORDS</div>
+  <button class="nav-btn" data-group="reports">▸ التقارير والسجلات</button>
+  <div class="subnav hidden" id="reports">
+    <button data-page="تقارير المحاكاة">تقارير المحاكاة</button>
+    <button data-page="تقارير الدوريات">تقارير الدوريات</button>
+    <button data-page="تقارير المهام">تقارير المهام</button>
+    <button data-page="سجل القضايا">سجل القضايا</button>
+    <button data-page="سجل المركبات">سجل المركبات</button>
+    <button data-page="أرشيف التقارير">أرشيف التقارير</button>
+  </div>
 
-    <div class="nav-title">التقارير والسجلات</div>
-    <button class="nav-btn" data-group="reports">▸ التقارير والسجلات</button>
-    <div class="subnav hidden" id="reports">
-      <button data-page="تقارير القبض الافتراضية">تقارير القبض الافتراضية</button>
-      <button data-page="تقارير الدوريات">تقارير الدوريات</button>
-      <button data-page="تقارير المهام">تقارير المهام</button>
-      <button data-page="سجل القضايا">سجل القضايا</button>
-      <button data-page="سجل المركبات">سجل المركبات</button>
-      <button data-page="أرشيف التقارير">أرشيف التقارير</button>
-    </div>
+  <div class="nav-title">CASE MANAGEMENT</div>
+  <button class="nav-btn" data-group="cases">▸ القضايا والمعلومات</button>
+  <div class="subnav hidden" id="cases">
+    <button data-page="ملفات القضايا">ملفات القضايا</button>
+    <button data-page="الشخصيات الخيالية">الشخصيات الخيالية</button>
+    <button data-page="المواقع الافتراضية">المواقع الافتراضية</button>
+    <button data-page="أرشيف القضايا">أرشيف القضايا</button>
+  </div>
 
-    <div class="nav-title">القضايا والمعلومات</div>
-    <button class="nav-btn" data-group="cases">▸ القضايا والمعلومات</button>
-    <div class="subnav hidden" id="cases">
-      <button data-page="ملفات القضايا">ملفات القضايا</button>
-      <button data-page="قاعدة الشخصيات الخيالية">قاعدة الشخصيات الخيالية</button>
-      <button data-page="قاعدة المواقع الافتراضية">قاعدة المواقع الافتراضية</button>
-      <button data-page="أرشيف القضايا">أرشيف القضايا</button>
-    </div>
+  <div class="nav-title">SIMULATION</div>
+  <button class="nav-btn" data-group="operations">▸ العمليات والمحاكاة</button>
+  <div class="subnav hidden" id="operations">
+    <button data-page="جدول الفعاليات">جدول الفعاليات</button>
+    <button data-page="غرفة المحاكاة">غرفة المحاكاة</button>
+    <button data-page="إدارة السيناريوهات">إدارة السيناريوهات</button>
+    <button data-page="سجل المشاركات">سجل المشاركات</button>
+    <button data-page="تقييم الأداء">تقييم الأداء</button>
+  </div>
 
-    <div class="nav-title">العمليات والمحاكاة</div>
-    <button class="nav-btn" data-group="operations">▸ العمليات والمحاكاة</button>
-    <div class="subnav hidden" id="operations">
-      <button data-page="جدول الفعاليات">جدول الفعاليات</button>
-      <button data-page="غرفة العمليات الافتراضية">غرفة العمليات الافتراضية</button>
-      <button data-page="إدارة السيناريوهات">إدارة السيناريوهات</button>
-      <button data-page="سجل المشاركات">سجل المشاركات</button>
-      <button data-page="تقييم الأداء">تقييم الأداء</button>
-    </div>
+  <div class="nav-title">TRAINING</div>
+  <button class="nav-btn" data-group="training">▸ التدريب والتطوير</button>
+  <div class="subnav hidden" id="training">
+    <button data-page="أكاديمية التدريب">أكاديمية التدريب</button>
+    <button data-page="الدورات">الدورات</button>
+    <button data-page="الاختبارات">الاختبارات</button>
+    <button data-page="نتائج المتدربين">نتائج المتدربين</button>
+    <button data-page="الشهادات">الشهادات</button>
+  </div>
 
-    <div class="nav-title">التدريب والتطوير</div>
-    <button class="nav-btn" data-group="training">▸ التدريب والتطوير</button>
-    <div class="subnav hidden" id="training">
-      <button data-page="أكاديمية التدريب">أكاديمية التدريب</button>
-      <button data-page="الدورات">الدورات</button>
-      <button data-page="الاختبارات">الاختبارات</button>
-      <button data-page="نتائج المتدربين">نتائج المتدربين</button>
-      <button data-page="الشهادات">الشهادات</button>
-    </div>
+  <div class="nav-title">COMMUNICATION</div>
+  <button class="nav-btn" data-group="communication">▸ التواصل والإعلانات</button>
+  <div class="subnav hidden" id="communication">
+    <button data-page="التعاميم">التعاميم</button>
+    <button data-page="الإعلانات">الإعلانات</button>
+    <button data-page="صندوق الرسائل">صندوق الرسائل</button>
+    <button data-page="الاقتراحات">الاقتراحات</button>
+    <button data-page="الشكاوى">الشكاوى</button>
+  </div>
 
-    <div class="nav-title">التواصل والإعلانات</div>
-    <button class="nav-btn" data-group="communication">▸ التواصل والإعلانات</button>
-    <div class="subnav hidden" id="communication">
-      <button data-page="التعاميم">التعاميم</button>
-      <button data-page="الإعلانات">الإعلانات</button>
-      <button data-page="صندوق الرسائل">صندوق الرسائل</button>
-      <button data-page="الاقتراحات">الاقتراحات</button>
-      <button data-page="الشكاوى">الشكاوى</button>
-    </div>
+  <div class="nav-title">SYSTEM</div>
+  <button class="nav-btn" data-group="system">▸ النظام والإحصائيات</button>
+  <div class="subnav hidden" id="system">
+    <button data-page="الإحصائيات العامة">الإحصائيات العامة</button>
+    <button data-page="سجل النشاطات">سجل النشاطات</button>
+    <button data-page="حالة النظام">حالة النظام</button>
+    <button data-page="إعدادات الحساب">إعدادات الحساب</button>
+  </div>
 
-    <div class="nav-title">الإحصائيات والنظام</div>
-    <button class="nav-btn" data-group="system">▸ النظام والإحصائيات</button>
-    <div class="subnav hidden" id="system">
-      <button data-page="الإحصائيات العامة">الإحصائيات العامة</button>
-      <button data-page="سجل النشاطات">سجل النشاطات</button>
-      <button data-page="حالة النظام">حالة النظام</button>
-      <button data-page="إعدادات الحساب">إعدادات الحساب</button>
-    </div>
+  <div class="nav-title">DOCUMENTS</div>
+  <button class="nav-btn" data-group="files">▸ إدارة الملفات</button>
+  <div class="subnav hidden" id="files">
+    <button data-page="الأرشيف العام">الأرشيف العام</button>
+    <button data-page="الملفات الشخصية">الملفات الشخصية</button>
+    <button data-page="مستندات المحاكاة">مستندات المحاكاة</button>
+    <button data-page="النماذج الجاهزة">النماذج الجاهزة</button>
+    <button data-page="سجل التعديلات">سجل التعديلات</button>
+  </div>
 
-    <div class="nav-title">الإدارة والملفات</div>
-    <button class="nav-btn" data-group="files">▸ إدارة الملفات</button>
-    <div class="subnav hidden" id="files">
-      <button data-page="الأرشيف العام">الأرشيف العام</button>
-      <button data-page="الملفات الشخصية">الملفات الشخصية</button>
-      <button data-page="مستندات المحاكاة">مستندات المحاكاة</button>
-      <button data-page="النماذج الجاهزة">النماذج الجاهزة</button>
-      <button data-page="سجل التعديلات">سجل التعديلات</button>
-      <button data-page="الملفات المعتمدة">الملفات المعتمدة</button>
-    </div>
+  <div class="nav-title">QUALITY CONTROL</div>
+  <button class="nav-btn" data-group="quality">▸ الجودة والرقابة</button>
+  <div class="subnav hidden" id="quality">
+    <button data-page="مراجعة التقارير">مراجعة التقارير</button>
+    <button data-page="مراجعة الطلبات">مراجعة الطلبات</button>
+    <button data-page="تقييم الأقسام">تقييم الأقسام</button>
+    <button data-page="المخالفات الإدارية">المخالفات الإدارية</button>
+    <button data-page="تقارير الأداء">تقارير الأداء</button>
+  </div>
 
-    <div class="nav-title">مركز الاتصالات</div>
-    <button class="nav-btn" data-group="contact">▸ مركز الاتصالات</button>
-    <div class="subnav hidden" id="contact">
-      <button data-page="الرسائل الداخلية">الرسائل الداخلية</button>
-      <button data-page="المحادثات الإدارية">المحادثات الإدارية</button>
-      <button data-page="التنبيهات">التنبيهات</button>
-      <button data-page="سجل المراسلات">سجل المراسلات</button>
-      <button data-page="مركز الإشعارات">مركز الإشعارات</button>
-    </div>
+  <div class="nav-title owner-nav hidden" id="ownerNavTitle">OWNER CONTROL</div>
+  <button class="nav-btn owner-nav hidden" id="ownerNavButton" data-group="owner">▸ أدوات المالك</button>
+  <div class="subnav hidden owner-nav" id="owner">
+    <button data-page="إنشاء حساب عضو">إنشاء حساب عضو</button>
+    <button data-page="إدارة الحسابات">إدارة الحسابات</button>
+    <button data-page="إعدادات المالك">إعدادات المالك</button>
+    <button data-page="سجل الأمان">سجل الأمان</button>
+  </div>
 
-    <div class="nav-title">الجودة والرقابة</div>
-    <button class="nav-btn" data-group="quality">▸ الجودة والرقابة</button>
-    <div class="subnav hidden" id="quality">
-      <button data-page="مراجعة التقارير">مراجعة التقارير</button>
-      <button data-page="مراجعة الطلبات">مراجعة الطلبات</button>
-      <button data-page="تقييم الأقسام">تقييم الأقسام</button>
-      <button data-page="المخالفات الإدارية">المخالفات الإدارية</button>
-      <button data-page="تقارير الأداء">تقارير الأداء</button>
-    </div>
+  <div class="nav-title">PROJECT</div>
+  <button class="nav-btn" data-page="عن النظام">ⓘ عن النظام</button>
 
-    <div class="nav-title">أدوات المالك</div>
-    <button class="nav-btn" data-group="owner">▸ أدوات المالك</button>
-    <div class="subnav hidden" id="owner">
-      <button data-page="إنشاء حساب عضو">إنشاء حساب عضو</button>
-      <button data-page="إدارة الحسابات">إدارة الحسابات</button>
-      <button data-page="تعليق الحسابات">تعليق الحسابات</button>
-      <button data-page="سجل تسجيل الدخول">سجل تسجيل الدخول</button>
-      <button data-page="إعدادات الصلاحيات">إعدادات الصلاحيات</button>
-      <button data-page="سجل الأمان">سجل الأمان</button>
-    </div>
-
-    <div class="nav-title">حساباتنا الرسمية</div>
+  <div class="sidebar-bottom">
+    <div class="nav-title">OFFICIAL CHANNELS</div>
     <a class="nav-btn" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok ↗</a>
     <a class="nav-btn" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord ↗</a>
     <a class="nav-btn" href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube ↗</a>
+  </div>
+</aside>
 
-  </aside>
-
-  <main class="content">
-
-    <header class="topbar">
+<main class="content">
+  <header class="topbar">
+    <div class="topbar-right">
+      <button class="mobile-menu" id="menuBtn">☰</button>
       <div>
-        <button class="mobile-menu" id="menuBtn">☰</button>
-        <span class="user-info" id="userInfo">عضو النظام</span>
+        <div class="user-info" id="userInfo">Member</div>
+        <div class="role-pill" id="roleInfo">MEMBER</div>
       </div>
+    </div>
+    <div class="topbar-left">
+      <span class="status-line"><i class="status-dot online"></i> SYSTEM ONLINE</span>
       <button class="logout" id="logoutBtn">تسجيل الخروج</button>
-    </header>
+    </div>
+  </header>
 
-    <section id="pageContent">
-      <h2 class="page-title">الرئيسية</h2>
-      <p class="page-desc">مرحبًا بك في نظام FBI COMMAND الافتراضي.</p>
+  <section id="pageContent"></section>
 
-      <div class="stats">
-        <div class="stat"><strong>--</strong><span>الأعضاء</span></div>
-        <div class="stat"><strong>--</strong><span>التقارير</span></div>
-        <div class="stat"><strong>--</strong><span>الطلبات</span></div>
-      </div>
+  <footer>
+    FBI COMMAND — Independent roleplay simulation platform.
+    Not affiliated with any government agency.
 
-      <div class="panel">
-        <h3>مركز القيادة</h3>
-        <p class="page-desc">
-          اختر أحد الأقسام من القائمة الجانبية لعرض محتواه.
-        </p>
-      </div>
-    </section>
-
-    <footer>
-      FBI COMMAND — نظام محاكاة مستقل لأغراض لعب الأدوار فقط،
-      وليس نظامًا رسميًا أو تابعًا لأي جهة حكومية.
-
-      <div class="footer-social">
-        <a href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok</a>
-        <a href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
-        <a href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube</a>
-      </div>
-    </footer>
-
-  </main>
+    <div class="footer-social">
+      <a href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CNmMUo9uIj" target="_blank" rel="noopener noreferrer">TikTok</a>
+      <a href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
+      <a href="https://www.youtube.com/@fbspkfbi" target="_blank" rel="noopener noreferrer">YouTube</a>
+    </div>
+    <div style="margin-top:14px">
+      © 2026 FBI COMMAND — All Rights Reserved
+    </div>
+  </footer>
+</main>
 </div>
 
+<div id="toast" class="toast hidden" role="status"></div>
+
 <script>
-const loginScreen=document.getElementById("loginScreen");
-const app=document.getElementById("app");
-const loginForm=document.getElementById("loginForm");
-const loginError=document.getElementById("loginError");
-const pageContent=document.getElementById("pageContent");
-const userInfo=document.getElementById("userInfo");
+"use strict";
 
-let currentUser=null;
-let token=null;
+const loginScreen = document.getElementById("loginScreen");
+const app = document.getElementById("app");
+const loginForm = document.getElementById("loginForm");
+const loginError = document.getElementById("loginError");
+const loginButton = document.getElementById("loginButton");
+const pageContent = document.getElementById("pageContent");
+const userInfo = document.getElementById("userInfo");
+const roleInfo = document.getElementById("roleInfo");
+const toastBox = document.getElementById("toast");
 
-loginForm.addEventListener("submit",async function(e){
-  e.preventDefault();
-
-  loginError.textContent="جارٍ التحقق من بيانات الدخول...";
-
-  const username=document.getElementById("username").value.trim();
-  const password=document.getElementById("password").value;
-
-  try{
-    const response=await fetch("/api/login",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({username,password})
-    });
-
-    const result=await response.json();
-
-    if(!response.ok){
-      throw new Error(result.error||"تعذر تسجيل الدخول");
-    }
-
-    token=result.token;
-    currentUser=result.user;
-
-    loginScreen.classList.add("hidden");
-    app.classList.remove("hidden");
-
-    userInfo.textContent=
-      (currentUser.display_name||currentUser.username)+
-      " — "+currentUser.role;
-
-    loginError.textContent="";
-    showPage("الرئيسية");
-
-  }catch(error){
-    loginError.textContent=error.message||"تعذر الاتصال بالخادم";
-  }
-});
+let currentUser = null;
+let token = null;
+let dashboardData = null;
+let membersData = [];
 
 function escapeHTML(value){
-  return String(value).replace(/[&<>"']/g,char=>({
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&":"&amp;",
     "<":"&lt;",
     ">":"&gt;",
@@ -616,55 +721,582 @@ function escapeHTML(value){
   })[char]);
 }
 
-function showPage(name){
-  pageContent.innerHTML=`
-    <h2 class="page-title">${escapeHTML(name)}</h2>
-    <p class="page-desc">قسم ${escapeHTML(name)} في نظام FBI COMMAND.</p>
-    <div class="panel">
-      <h3>${escapeHTML(name)}</h3>
-      <p class="page-desc">
-        هذا القسم مخصص لإدارة بيانات المحاكاة.
-        سيتم تفعيل النماذج وقاعدة البيانات والصلاحيات الخاصة به
-        ضمن مراحل التطوير التالية.
-      </p>
-    </div>
-  `;
-
-  document.querySelectorAll("[data-page]").forEach(btn=>{
-    btn.classList.toggle("active",btn.dataset.page===name);
-  });
-
-  document.getElementById("sidebar").classList.remove("open");
+function notify(message){
+  toastBox.textContent = message;
+  toastBox.classList.remove("hidden");
+  clearTimeout(notify.timer);
+  notify.timer = setTimeout(() => {
+    toastBox.classList.add("hidden");
+  }, 3000);
 }
 
-document.querySelectorAll("[data-page]").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    showPage(btn.dataset.page);
+async function api(url, options = {}){
+  const headers = {
+    ...(options.headers || {})
+  };
+
+  if(token){
+    headers.Authorization = "Bearer " + token;
+  }
+
+  if(options.body && !headers["Content-Type"]){
+    headers["Content-Type"] = "application/json";
+  }
+
+  const response = await fetch(url, {
+    ...options,
+    headers
   });
-});
 
-document.querySelectorAll("[data-group]").forEach(btn=>{
-  btn.addEventListener("click",()=>{
-    const group=document.getElementById(btn.dataset.group);
-    group.classList.toggle("hidden");
-  });
-});
+  let result = {};
 
-document.getElementById("menuBtn").addEventListener("click",()=>{
-  document.getElementById("sidebar").classList.toggle("open");
-});
+  try{
+    result = await response.json();
+  }catch{
+    throw new Error("استجابة غير صالحة من الخادم");
+  }
 
-document.getElementById("logoutBtn").addEventListener("click",()=>{
-  token=null;
-  currentUser=null;
+  if(!response.ok){
+    throw new Error(result.error || "حدث خطأ في الطلب");
+  }
+
+  return result;
+}
+
+function isOwner(){
+  return currentUser && currentUser.role === "OWNER";
+}
+
+function showLogin(){
+  token = null;
+  currentUser = null;
+  dashboardData = null;
+  membersData = [];
 
   app.classList.add("hidden");
   loginScreen.classList.remove("hidden");
 
-  document.getElementById("password").value="";
-  document.getElementById("username").value="";
-});
-</script>
+  document.getElementById("password").value = "";
+  document.getElementById("username").value = "";
+  loginError.textContent = "";
+}
 
+function updateUserHeader(){
+  userInfo.textContent =
+    currentUser.display_name || currentUser.username || "Member";
+
+  roleInfo.textContent = currentUser.role || "MEMBER";
+
+  document.querySelectorAll(".owner-nav").forEach(element => {
+    element.classList.toggle("hidden", !isOwner());
+  });
+}
+
+loginForm.addEventListener("submit", async event => {
+  event.preventDefault();
+
+  loginError.textContent = "";
+  loginButton.disabled = true;
+  loginButton.textContent = "جارٍ التحقق...";
+
+  const username = document.getElementById("username").value.trim();
+  const password = document.getElementById("password").value;
+
+  try{
+    const result = await api("/api/login", {
+      method:"POST",
+      body:JSON.stringify({username,password})
+    });
+
+    token = result.token;
+    currentUser = result.user;
+
+    loginScreen.classList.add("hidden");
+    app.classList.remove("hidden");
+
+    updateUserHeader();
+    await showPage("الرئيسية");
+
+  }catch(error){
+    loginError.textContent = error.message;
+  }finally{
+    loginButton.disabled = false;
+    loginButton.textContent = "تسجيل الدخول";
+  }
+});
+
+async function loadDashboard(){
+  const result = await api("/api/dashboard");
+  dashboardData = result;
+  return result;
+}
+
+function dashboardTemplate(data){
+  const stats = data.statistics || {};
+
+  return `
+    <div class="eyebrow">FBI COMMAND / OVERVIEW</div>
+    <h1 class="page-title">لوحة القيادة</h1>
+    <p class="page-desc">
+      مرحبًا ${escapeHTML(currentUser.display_name || currentUser.username)}،
+      هذه نظرة عامة على نظام المحاكاة.
+    </p>
+
+    <div class="stats">
+      <div class="stat">
+        <strong>${Number(stats.totalMembers ?? 0)}</strong>
+        <span>إجمالي الأعضاء</span>
+        <small>REGISTERED MEMBERS</small>
+      </div>
+      <div class="stat">
+        <strong>${Number(stats.owners ?? 0)}</strong>
+        <span>المالكون</span>
+        <small>OWNER ACCOUNTS</small>
+      </div>
+      <div class="stat">
+        <strong>${Number(stats.admins ?? 0)}</strong>
+        <span>الإداريون</span>
+        <small>ADMIN ACCOUNTS</small>
+      </div>
+      <div class="stat">
+        <strong>${Number(stats.supervisors ?? 0)}</strong>
+        <span>المشرفون</span>
+        <small>SUPERVISOR ACCOUNTS</small>
+      </div>
+      <div class="stat">
+        <strong>${Number(stats.agents ?? 0)}</strong>
+        <span>الأعضاء</span>
+        <small>AGENT ACCOUNTS</small>
+      </div>
+    </div>
+
+    <div class="grid-two">
+      <div class="panel">
+        <h3>مركز النظام</h3>
+        <div class="status-line">
+          <i class="status-dot online"></i>
+          النظام متصل
+        </div>
+        <p class="page-desc" style="margin-top:12px">
+          إصدار النظام: ${escapeHTML(data.version || "2.0.0")}
+        </p>
+        <p class="page-desc">
+          قاعدة البيانات: Supabase
+        </p>
+      </div>
+
+      <div class="panel">
+        <h3>حسابك الحالي</h3>
+        <p class="page-desc">الاسم: ${escapeHTML(currentUser.display_name || currentUser.username)}</p>
+        <p class="page-desc">اسم المستخدم: ${escapeHTML(currentUser.username)}</p>
+        <p class="page-desc">الصلاحية: ${escapeHTML(currentUser.role)}</p>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>الوصول السريع</h3>
+      </div>
+      <div class="action-row">
+        <button class="action-btn dark" data-open-page="ملفي الشخصي">ملفي الشخصي</button>
+        ${isOwner() ? '<button class="action-btn" data-open-page="إدارة الأعضاء">إدارة الأعضاء</button>' : ''}
+        ${isOwner() ? '<button class="action-btn dark" data-open-page="إنشاء حساب عضو">إنشاء حساب</button>' : ''}
+        <button class="action-btn dark" data-open-page="عن النظام">عن النظام</button>
+      </div>
+    </div>
+  `;
+}
+
+async function renderDashboard(){
+  pageContent.innerHTML = `
+    <div class="panel">
+      <p class="page-desc">جارٍ تحميل إحصائيات النظام...</p>
+    </div>
+  `;
+
+  try{
+    const data = await loadDashboard();
+    pageContent.innerHTML = dashboardTemplate(data);
+  }catch(error){
+    pageContent.innerHTML = `
+      <h1 class="page-title">لوحة القيادة</h1>
+      <div class="panel">
+        <p class="error">${escapeHTML(error.message)}</p>
+        <button class="action-btn dark" id="retryDashboard">إعادة المحاولة</button>
+      </div>
+    `;
+
+    document.getElementById("retryDashboard").onclick = renderDashboard;
+  }
+}
+
+function profileTemplate(){
+  return `
+    <div class="eyebrow">ACCOUNT / PROFILE</div>
+    <h1 class="page-title">ملفي الشخصي</h1>
+    <p class="page-desc">معلومات حسابك في النظام.</p>
+
+    <div class="panel">
+      <h3>بيانات الحساب</h3>
+      <div class="grid-two">
+        <div class="info-box">
+          <strong>الاسم الظاهر</strong>
+          <span>${escapeHTML(currentUser.display_name || "غير محدد")}</span>
+        </div>
+        <div class="info-box">
+          <strong>اسم المستخدم</strong>
+          <span>${escapeHTML(currentUser.username)}</span>
+        </div>
+        <div class="info-box">
+          <strong>الصلاحية</strong>
+          <span>${escapeHTML(currentUser.role)}</span>
+        </div>
+        <div class="info-box">
+          <strong>معرف الحساب</strong>
+          <span>${escapeHTML(currentUser.id)}</span>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+async function renderMembers(){
+  if(!isOwner()){
+    pageContent.innerHTML = `
+      <h1 class="page-title">إدارة الأعضاء</h1>
+      <div class="panel"><p class="error">هذه الصفحة متاحة للمالك فقط.</p></div>
+    `;
+    return;
+  }
+
+  pageContent.innerHTML = `
+    <h1 class="page-title">إدارة الأعضاء</h1>
+    <p class="page-desc">عرض حسابات أعضاء نظام المحاكاة.</p>
+    <div class="panel">
+      <p class="page-desc">جارٍ تحميل قائمة الأعضاء...</p>
+    </div>
+  `;
+
+  try{
+    const result = await api("/api/admin/users");
+    membersData = result.users || [];
+    renderMembersTable();
+  }catch(error){
+    pageContent.innerHTML = `
+      <h1 class="page-title">إدارة الأعضاء</h1>
+      <div class="panel">
+        <p class="error">${escapeHTML(error.message)}</p>
+        <button class="action-btn dark" id="retryMembers">إعادة المحاولة</button>
+      </div>
+    `;
+    document.getElementById("retryMembers").onclick = renderMembers;
+  }
+}
+
+function renderMembersTable(){
+  pageContent.innerHTML = `
+    <div class="eyebrow">OWNER / MEMBERS</div>
+    <h1 class="page-title">إدارة الأعضاء</h1>
+    <p class="page-desc">إدارة وعرض حسابات الأعضاء المسجلة.</p>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>قائمة الأعضاء (${membersData.length})</h3>
+        <input class="search-box" id="memberSearch"
+          placeholder="ابحث باسم المستخدم أو الاسم الظاهر">
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>اسم المستخدم</th>
+              <th>الاسم الظاهر</th>
+              <th>الصلاحية</th>
+            </tr>
+          </thead>
+          <tbody id="membersTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const search = document.getElementById("memberSearch");
+  search.addEventListener("input", () => {
+    fillMembersTable(search.value);
+  });
+
+  fillMembersTable("");
+}
+
+function fillMembersTable(query){
+  const body = document.getElementById("membersTableBody");
+  const normalized = query.trim().toLowerCase();
+
+  const filtered = membersData.filter(member => {
+    return String(member.username || "").toLowerCase().includes(normalized) ||
+      String(member.display_name || "").toLowerCase().includes(normalized);
+  });
+
+  if(!filtered.length){
+    body.innerHTML = `
+      <tr><td colspan="3">
+        <div class="empty-state">لا توجد نتائج مطابقة.</div>
+      </td></tr>
+    `;
+    return;
+  }
+
+  body.innerHTML = filtered.map(member => `
+    <tr>
+      <td>${escapeHTML(member.username)}</td>
+      <td>${escapeHTML(member.display_name || "—")}</td>
+      <td><span class="badge">${escapeHTML(member.role)}</span></td>
+    </tr>
+  `).join("");
+}
+
+function renderCreateUser(){
+  if(!isOwner()){
+    pageContent.innerHTML = `
+      <h1 class="page-title">إنشاء حساب</h1>
+      <div class="panel"><p class="error">هذه الصلاحية للمالك فقط.</p></div>
+    `;
+    return;
+  }
+
+  pageContent.innerHTML = `
+    <div class="eyebrow">OWNER / CREATE ACCOUNT</div>
+    <h1 class="page-title">إنشاء حساب عضو</h1>
+    <p class="page-desc">إنشاء حساب جديد داخل نظام المحاكاة.</p>
+
+    <div class="panel">
+      <form id="createUserForm">
+        <div class="form-grid">
+          <div class="field">
+            <label for="newUsername">اسم المستخدم</label>
+            <input id="newUsername" required minlength="3" maxlength="24"
+              pattern="[a-zA-Z0-9._-]+"
+              placeholder="مثال: member01">
+          </div>
+
+          <div class="field">
+            <label for="newDisplayName">الاسم الظاهر</label>
+            <input id="newDisplayName" required minlength="2" maxlength="60"
+              placeholder="الاسم داخل النظام">
+          </div>
+
+          <div class="field">
+            <label for="newPassword">كلمة المرور</label>
+            <input id="newPassword" type="password" required minlength="12"
+              autocomplete="new-password"
+              placeholder="12 حرفًا على الأقل">
+          </div>
+
+          <div class="field">
+            <label for="newRole">الصلاحية</label>
+            <select id="newRole">
+              <option value="AGENT">AGENT</option>
+              <option value="SUPERVISOR">SUPERVISOR</option>
+              <option value="ADMIN">ADMIN</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button class="action-btn" id="createUserButton" type="submit">إنشاء الحساب</button>
+          <button class="action-btn dark" type="reset">مسح الحقول</button>
+        </div>
+
+        <div id="createUserMessage"></div>
+      </form>
+    </div>
+  `;
+
+  document.getElementById("createUserForm").addEventListener("submit", createUser);
+}
+
+async function createUser(event){
+  event.preventDefault();
+
+  const button = document.getElementById("createUserButton");
+  const message = document.getElementById("createUserMessage");
+
+  button.disabled = true;
+  button.textContent = "جارٍ الإنشاء...";
+  message.textContent = "";
+
+  const payload = {
+    username:document.getElementById("newUsername").value.trim().toLowerCase(),
+    display_name:document.getElementById("newDisplayName").value.trim(),
+    password:document.getElementById("newPassword").value,
+    role:document.getElementById("newRole").value
+  };
+
+  try{
+    const result = await api("/api/admin/users", {
+      method:"POST",
+      body:JSON.stringify(payload)
+    });
+
+    message.className = "success-message";
+    message.textContent = result.message || "تم إنشاء الحساب بنجاح.";
+    document.getElementById("createUserForm").reset();
+    notify("تم إنشاء حساب العضو");
+  }catch(error){
+    message.className = "error";
+    message.textContent = error.message;
+  }finally{
+    button.disabled = false;
+    button.textContent = "إنشاء الحساب";
+  }
+}
+
+async function renderSystemStatus(){
+  pageContent.innerHTML = `
+    <h1 class="page-title">حالة النظام</h1>
+    <div class="panel"><p class="page-desc">جارٍ فحص الاتصال...</p></div>
+  `;
+
+  try{
+    const response = await fetch("/api/health");
+    const result = await response.json();
+
+    pageContent.innerHTML = `
+      <div class="eyebrow">SYSTEM / STATUS</div>
+      <h1 class="page-title">حالة النظام</h1>
+      <div class="panel">
+        <div class="status-line">
+          <i class="status-dot online"></i>
+          النظام يعمل
+        </div>
+        <div class="grid-two" style="margin-top:18px">
+          <div class="info-box">
+            <strong>اسم النظام</strong>
+            <span>${escapeHTML(result.system)}</span>
+          </div>
+          <div class="info-box">
+            <strong>الإصدار</strong>
+            <span>${escapeHTML(result.version)}</span>
+          </div>
+          <div class="info-box">
+            <strong>الخادم</strong>
+            <span>${response.ok ? "متصل" : "غير متصل"}</span>
+          </div>
+          <div class="info-box">
+            <strong>قاعدة البيانات</strong>
+            <span>Supabase</span>
+          </div>
+        </div>
+      </div>
+    `;
+  }catch(error){
+    pageContent.innerHTML = `
+      <h1 class="page-title">حالة النظام</h1>
+      <div class="panel"><p class="error">تعذر فحص النظام.</p></div>
+    `;
+  }
+}
+
+function renderAbout(){
+  pageContent.innerHTML = `
+    <div class="eyebrow">PROJECT / ABOUT</div>
+    <h1 class="page-title">عن النظام</h1>
+    <p class="page-desc">تعرف على مشروع FBI COMMAND.</p>
+
+    <div class="panel about-card">
+      <div class="about-logo">FBI</div>
+      <h2>FBI COMMAND</h2>
+      <p class="page-desc">CONTROL & MANAGEMENT SYSTEM</p>
+      <div style="height:25px"></div>
+      <div class="founder-name">Turki Saud Alzahrani</div>
+      <div class="founder-role">Founder & Developer</div>
+      <div style="height:22px"></div>
+      <span class="badge">FOUNDER</span>
+      <p class="page-desc" style="margin-top:22px">
+        منصة محاكاة مستقلة لإدارة الأعضاء والأنشطة والتقارير
+        والملفات الافتراضية ضمن بيئة لعب الأدوار.
+      </p>
+      <p class="page-desc" style="margin-top:20px">
+        All Rights Reserved © 2026 FBI COMMAND
+      </p>
+    </div>
+  `;
+}
+
+function renderPlaceholder(name){
+  pageContent.innerHTML = `
+    <div class="eyebrow">FBI COMMAND / MODULE</div>
+    <h1 class="page-title">${escapeHTML(name)}</h1>
+    <p class="page-desc">قسم ${escapeHTML(name)} في نظام FBI COMMAND.</p>
+
+    <div class="panel">
+      <h3>${escapeHTML(name)}</h3>
+      <p class="page-desc">
+        هذا القسم موجود ضمن هيكل النظام.
+        سيتم تفعيل وظائفه وربطه بقاعدة البيانات في مرحلة التطوير
+        المخصصة له.
+      </p>
+      <div class="action-row">
+        <span class="badge">MODULE REGISTERED</span>
+        <span class="badge">UNDER DEVELOPMENT</span>
+      </div>
+    </div>
+  `;
+}
+
+async function showPage(name){
+  document.querySelectorAll("[data-page]").forEach(button => {
+    button.classList.toggle("active", button.dataset.page === name);
+  });
+
+  document.getElementById("sidebar").classList.remove("open");
+
+  if(name === "الرئيسية" || name === "لوحة القيادة"){
+    await renderDashboard();
+  }else if(name === "ملفي الشخصي" || name === "إعدادات الحساب"){
+    pageContent.innerHTML = profileTemplate();
+  }else if(name === "إدارة الأعضاء" || name === "إدارة الحسابات"){
+    await renderMembers();
+  }else if(name === "إنشاء حساب عضو"){
+    renderCreateUser();
+  }else if(name === "عن النظام"){
+    renderAbout();
+  }else if(name === "حالة النظام"){
+    await renderSystemStatus();
+  }else{
+    renderPlaceholder(name);
+  }
+}
+
+document.querySelectorAll("[data-page]").forEach(button => {
+  button.addEventListener("click", () => {
+    showPage(button.dataset.page);
+  });
+});
+
+document.querySelectorAll("[data-group]").forEach(button => {
+  button.addEventListener("click", () => {
+    const group = document.getElementById(button.dataset.group);
+    group.classList.toggle("hidden");
+  });
+});
+
+pageContent.addEventListener("click", event => {
+  const button = event.target.closest("[data-open-page]");
+  if(button){
+    showPage(button.dataset.openPage);
+  }
+});
+
+document.getElementById("menuBtn").addEventListener("click", () => {
+  document.getElementById("sidebar").classList.toggle("open");
+});
+
+document.getElementById("logoutBtn").addEventListener("click", () => {
+  showLogin();
+});
+
+</script>
 </body>
 </html>
