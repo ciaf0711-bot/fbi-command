@@ -7,6 +7,9 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_USER = process.env.OWNER_USER || "owner";
 const OWNER_PASS = process.env.OWNER_PASS || "FBI@2026";
 
+const DEFAULT_DISCORD_URL = "https://discord.gg/hm4x5drWU";
+const DEFAULT_TIKTOK_URL = "https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8";
+
 console.log("ENV_CHECK:", {
   hasDatabaseUrl: Boolean(DATABASE_URL),
   hasOwnerUser: Boolean(process.env.OWNER_USER),
@@ -57,7 +60,6 @@ function getSession(req) {
 }
 
 const HIGH_LEADERSHIP = new Set(["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR"]);
-const MINISTERS = new Set(["MINISTER", "DEPUTY_MINISTER"]);
 
 async function logAudit(actor, action, details = "") {
   try {
@@ -173,7 +175,9 @@ async function initDB() {
     ["app_name", "FBI COMMAND TERMINAL"],
     ["theme_color", "#2563eb"],
     ["training_media_url", ""],
-    ["training_notes", "مرحباً بك في الوكالة. شاهد التعليمات ثم أنشئ هويتك الفدرالية الرسمية."]
+    ["training_notes", "مرحباً بك في الوكالة. شاهد التعليمات ثم أنشئ هويتك الفدرالية الرسمية."],
+    ["discord_url", DEFAULT_DISCORD_URL],
+    ["tiktok_url", DEFAULT_TIKTOK_URL]
   ];
   for (const [k, v] of defaults) {
     await pool.query(
@@ -200,10 +204,25 @@ async function getSettings() {
     app_name: "FBI COMMAND TERMINAL",
     theme_color: "#2563eb",
     training_media_url: "",
-    training_notes: ""
+    training_notes: "",
+    discord_url: DEFAULT_DISCORD_URL,
+    tiktok_url: DEFAULT_TIKTOK_URL
   };
   for (const r of q.rows) obj[r.key] = r.value;
   return obj;
+}
+
+function sanitizeExternalUrl(raw, fallback) {
+  if (typeof raw !== "string") return fallback;
+  const trimmed = raw.trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {}
+  return fallback;
 }
 
 const HTML_PAGE = `<!DOCTYPE html>
@@ -227,17 +246,16 @@ const HTML_PAGE = `<!DOCTYPE html>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
     body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
     .hidden { display: none !important; }
-    input, select, textarea, button {
+    input, select, textarea, button, a.btn-link {
       padding: 9px 12px; border-radius: 6px; border: 1px solid #334155;
-      background: #070d1a; color: #fff; font-size: 13px; outline: none;
+      background: #070d1a; color: #fff; font-size: 13px; outline: none; text-decoration: none;
     }
     input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
-    button { background: var(--accent); border: none; cursor: pointer; font-weight: 700; transition: 0.15s; }
-    button:hover { filter: brightness(1.12); }
-    button.secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+    button, a.btn-link { background: var(--accent); border: none; cursor: pointer; font-weight: 700; transition: 0.15s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+    button:hover, a.btn-link:hover { filter: brightness(1.12); }
+    button.secondary, a.btn-link.secondary { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
     button.danger { background: var(--danger); }
 
-    /* ===== شاشة الدخول الاستخباراتية ===== */
     .intel-login-wrap {
       position: relative; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; overflow: hidden;
       background:
@@ -281,9 +299,11 @@ const HTML_PAGE = `<!DOCTYPE html>
     .intel-field label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 5px; font-family: ui-monospace, monospace; }
     .intel-field input { width: 100%; font-family: ui-monospace, monospace; border-right: 3px solid var(--accent); }
     .intel-btn { width: 100%; padding: 11px; letter-spacing: 0.8px; }
+    .social-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .social-btn.discord { background: #374151; border: 1px solid #5865f2; }
+    .social-btn.tiktok { background: #111827; border: 1px solid #fe2c55; }
     .intel-footer { margin-top: 16px; padding-top: 10px; border-top: 1px solid #1e293b; display: flex; justify-content: space-between; font-size: 10px; color: #64748b; font-family: ui-monospace, monospace; }
 
-    /* ===== الهيكل الرئيسي: قائمة الأقسام دائماً على اليسار ===== */
     .layout { display: grid; grid-template-columns: 280px 1fr; min-height: 100vh; direction: ltr; }
     .sidebar {
       grid-column: 1; direction: rtl; background: var(--panel-2); border-right: 1px solid var(--border);
@@ -316,6 +336,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
     .nav-btn:hover { background: #17233b; color: #fff; }
     .nav-btn.active { background: var(--accent); color: #fff; font-weight: 700; }
+    .side-links { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
 
     .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 18px; margin-bottom: 16px; }
     .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 16px; }
@@ -334,7 +355,6 @@ const HTML_PAGE = `<!DOCTYPE html>
     .badge-closed, .badge-extracted { background: #475569; }
     .badge-compromised { background: #dc2626; }
 
-    /* ===== بطاقة الهوية ===== */
     .id-card {
       max-width: 440px; border-radius: 12px; padding: 18px; color: #fff;
       background: linear-gradient(135deg, #070d1a 0%, #172554 60%, var(--accent) 160%);
@@ -347,7 +367,6 @@ const HTML_PAGE = `<!DOCTYPE html>
     .msg-item.unread { border-inline-start-color: #f59e0b; }
     .msg-body { white-space: pre-wrap; color: #cbd5e1; font-size: 12.5px; margin-top: 5px; line-height: 1.6; }
 
-    /* ===== نافذة المباشرين والراديو العائمة (قابلة للسحب يمين/يسار) ===== */
     .duty-widget {
       position: fixed; bottom: 18px; right: 18px; width: 270px; z-index: 999;
       background: rgba(9, 14, 26, 0.96); border: 1px solid color-mix(in srgb, var(--accent) 55%, #334155);
@@ -372,7 +391,6 @@ const HTML_PAGE = `<!DOCTYPE html>
 </head>
 <body>
 
-  <!-- شاشة الدخول الاستخباراتية -->
   <div id="loginView" class="intel-login-wrap">
     <div class="intel-scanline"></div>
     <div class="intel-card">
@@ -392,6 +410,10 @@ const HTML_PAGE = `<!DOCTYPE html>
         <input id="loginPass" type="password" autocomplete="current-password" placeholder="••••••••" />
       </div>
       <button class="intel-btn" onclick="login()">AUTHENTICATE // دخول للنظام</button>
+      <div class="social-row">
+        <a id="loginDiscordLink" class="btn-link social-btn discord" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer" onclick="return launchApp(event, 'discord')">💬 Discord</a>
+        <a id="loginTiktokLink" class="btn-link social-btn tiktok" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8" target="_blank" rel="noopener noreferrer" onclick="return launchApp(event, 'tiktok')">🎵 TikTok</a>
+      </div>
       <div id="loginErr" class="err"></div>
       <div class="intel-footer">
         <span>72 FBI DIVISIONS</span>
@@ -400,7 +422,6 @@ const HTML_PAGE = `<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- معالج التدريب وتوليد الهوية لأول دخول -->
   <div id="onboardView" class="intel-login-wrap hidden">
     <div class="intel-card" style="max-width:600px;">
       <div class="intel-top-banner">
@@ -427,9 +448,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     </div>
   </div>
 
-  <!-- التطبيق الرئيسي -->
   <div id="appView" class="layout hidden">
-    <!-- القائمة اليسرى الثابتة (72 قسم FBI) -->
     <aside class="sidebar">
       <div class="brand">
         <h2 id="brandName">🛡️ FBI COMMAND</h2>
@@ -437,12 +456,14 @@ const HTML_PAGE = `<!DOCTYPE html>
       </div>
       <input id="secSearch" class="sec-search" placeholder="🔍 ابحث في 72 قسماً..." oninput="renderSidebar()" />
       <div id="sidebarTree"></div>
-      <button class="secondary" style="margin-top:auto;" onclick="logout()" id="btnLogout">🚪 تسجيل خروج</button>
+      <div class="side-links">
+        <a id="sideDiscordLink" class="btn-link social-btn discord" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer" onclick="return launchApp(event, 'discord')">💬 Discord</a>
+        <a id="sideTiktokLink" class="btn-link social-btn tiktok" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8" target="_blank" rel="noopener noreferrer" onclick="return launchApp(event, 'tiktok')">🎵 TikTok</a>
+      </div>
+      <button class="secondary" style="margin-top:8px;" onclick="logout()" id="btnLogout">🚪 تسجيل خروج</button>
     </aside>
 
-    <!-- المحتوى الرئيسي -->
     <main class="main">
-      <!-- لوحة القيادة -->
       <section id="tab-dash">
         <h2 id="tDashTitle" style="margin-top:0;">لوحة القيادة المركزية</h2>
         <div class="kpis">
@@ -457,7 +478,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- القضايا -->
       <section id="tab-cases" class="hidden">
         <div class="card">
           <h3 style="margin-top:0;">📁 القضايا الفدرالية (Cases)</h3>
@@ -474,7 +494,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- قسم عام يخدم جميع أقسام الـ FBI الـ 72 -->
       <section id="tab-division" class="hidden">
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
@@ -500,7 +519,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- الأندركفر -->
       <section id="tab-undercover" class="hidden">
         <div class="card">
           <h3 style="margin-top:0;">🕵️ العمليات السرية (Undercover)</h3>
@@ -518,7 +536,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- الهوية -->
       <section id="tab-idcard" class="hidden">
         <div class="card">
           <h3 style="margin-top:0;">🪪 بطاقتك الفدرالية الرسمية</h3>
@@ -526,7 +543,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- الخاص -->
       <section id="tab-inbox" class="hidden">
         <div class="card">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
@@ -537,7 +553,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- لوحة الراديو الكاملة -->
       <section id="tab-radio" class="hidden">
         <div class="card" style="max-width:640px;">
           <h3 style="margin-top:0;">📻 الراديو الفدرالي الحقيقي (1.0 — 5.5)</h3>
@@ -556,7 +571,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- لوحة الأعضاء (رئيس الـ FBI ونائبه والأونر فقط) -->
       <section id="tab-users" class="hidden">
         <div class="card">
           <h3 style="margin-top:0;">👥 لوحة الأعضاء (الأونر / رئيس FBI / نائب الرئيس فقط)</h3>
@@ -584,7 +598,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- سجل التدقيق (الأونر فقط) -->
       <section id="tab-logs" class="hidden">
         <div class="card">
           <h3 style="margin-top:0;">📜 سجل التدقيق السري (الأونر فقط)</h3>
@@ -595,7 +608,6 @@ const HTML_PAGE = `<!DOCTYPE html>
         </div>
       </section>
 
-      <!-- الإعدادات (للجميع حسب الرتبة + كاملة للأونر) -->
       <section id="tab-settings" class="hidden">
         <div class="card" style="max-width:650px;">
           <h3 style="margin-top:0;" id="tSetTitle">⚙️ الإعدادات الشخصية (متاحة للجميع)</h3>
@@ -632,7 +644,6 @@ const HTML_PAGE = `<!DOCTYPE html>
           <div id="prefMsg" class="ok"></div>
         </div>
 
-        <!-- إعدادات الأونر فقط -->
         <div id="ownerSettingsCard" class="card hidden" style="max-width:650px;">
           <h3 style="margin-top:0;">👑 جميع إعدادات النظام (الأونر فقط)</h3>
           <label style="font-size:12px; color:var(--muted);">اسم التطبيق / الوكالة</label>
@@ -645,6 +656,10 @@ const HTML_PAGE = `<!DOCTYPE html>
             <button class="secondary" onclick="document.getElementById('setThemeColor').value='#d97706'">ذهبي قيادة</button>
             <button class="secondary" onclick="document.getElementById('setThemeColor').value='#059669'">أخضر تكتيكي</button>
           </div>
+          <label style="font-size:12px; color:var(--muted);">رابط الديسكورد (Discord Invite)</label>
+          <input id="setDiscordUrl" style="width:100%; margin:5px 0 12px;" placeholder="https://discord.gg/..." />
+          <label style="font-size:12px; color:var(--muted);">رابط التيك توك (TikTok Profile)</label>
+          <input id="setTiktokUrl" style="width:100%; margin:5px 0 12px;" placeholder="https://www.tiktok.com/@..." />
           <label style="font-size:12px; color:var(--muted);">رابط مقطع الفيديو أو صورة التدريب للعملاء الجدد</label>
           <input id="setMediaUrl" style="width:100%; margin:5px 0 12px;" placeholder="https://..." />
           <label style="font-size:12px; color:var(--muted);">رسالة التدريب قبل إصدار الهوية</label>
@@ -656,7 +671,6 @@ const HTML_PAGE = `<!DOCTYPE html>
     </main>
   </div>
 
-  <!-- قائمة المباشرين والموجة العائمة (يمين أو يسار قابلة للتحريك) -->
   <div id="dutyWidget" class="duty-widget hidden">
     <div class="duty-head" id="dutyDragHandle">
       <span>📻 المباشرون والموجات</span>
@@ -682,130 +696,107 @@ const HTML_PAGE = `<!DOCTYPE html>
 
   <script>
     let me = null;
-    let settings = {};
+    let settings = {
+      discord_url: "https://discord.gg/hm4x5drWU",
+      tiktok_url: "https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8"
+    };
     let currentSection = "dash";
     let audioCtx = null;
     let radioOn = false;
     let noiseNode = null;
 
-    // 72 قسماً لـ FBI في 8 مجموعات
     const FBI_GROUPS = [
-      {
-        id: "core", ar: "العمليات الأساسية", en: "Core Ops", open: true,
-        items: [
-          ["dash", "لوحة القيادة", "Dashboard", "core"],
-          ["cases", "القضايا الفدرالية", "Federal Cases", "core"],
-          ["undercover", "الأندركفر (السرية)", "Undercover Ops", "core"],
-          ["radio", "الراديو والموجات", "Radio (1.0-5.5)", "core"],
-          ["idcard", "هويتي الفدرالية", "Federal ID", "core"],
-          ["inbox", "الخاص (الرسائل)", "Private Inbox", "core"]
-        ]
-      },
-      {
-        id: "cmd", ar: "القيادة العليا (HQ)", en: "High Command", open: false,
-        items: [
-          ["dir_office", "مكتب المدير العام", "Director Office", "div"],
-          ["dep_office", "مكتب نائب المدير", "Deputy Director Office", "div"],
-          ["hq_orders", "الأوامر والتعاميم", "HQ Directives", "div"],
-          ["hq_briefing", "الإيجاز اليومي", "Daily Briefing", "div"],
-          ["hq_strategy", "التخطيط الاستراتيجي", "Strategic Planning", "div"],
-          ["hq_budget", "الميزانية والتجهيزات", "Budget & Assets", "div"],
-          ["hq_insp", "التفتيش الداخلي", "Inspection Div", "div"],
-          ["hq_ia", "الشؤون الداخلية", "Internal Affairs", "div"]
-        ]
-      },
-      {
-        id: "intel", ar: "الاستخبارات والمكافحة", en: "Intelligence", open: false,
-        items: [
-          ["int_dir", "مديرية الاستخبارات", "Intel Directorate", "div"],
-          ["int_humint", "الاستخبارات البشرية", "HUMINT", "div"],
-          ["int_sigint", "استخبارات الإشارة", "SIGINT", "div"],
-          ["int_osint", "المصادر المفتوحة", "OSINT", "div"],
-          ["int_ct", "مكافحة الإرهاب", "Counterterrorism", "div"],
-          ["int_ci", "مكافحة التجسس", "Counterintelligence", "div"],
-          ["int_wmd", "أسلحة الدمار الشامل", "WMD Directorate", "div"],
-          ["int_threat", "تحليل التهديدات", "Threat Analysis", "div"],
-          ["int_watch", "قائمة المراقبة", "Watchlist", "div"]
-        ]
-      },
-      {
-        id: "cyber", ar: "الوحدة السيبرانية", en: "Cyber Division", open: false,
-        items: [
-          ["cy_ops", "العمليات السيبرانية", "Cyber Ops", "div"],
-          ["cy_forensics", "الأدلة الرقمية", "Digital Forensics", "div"],
-          ["cy_malware", "تحليل البرمجيات", "Malware Lab", "div"],
-          ["cy_darkweb", "رصد الدارك ويب", "Dark Web Unit", "div"],
-          ["cy_crypto", "تتبع العملات الرقمية", "Crypto Tracing", "div"],
-          ["cy_network", "أمن الشبكات", "Network Defense", "div"],
-          ["cy_intrusion", "تحقيقات الاختراق", "Intrusion Cases", "div"],
-          ["cy_signal", "فك التشفير", "Decryption Cell", "div"]
-        ]
-      },
-      {
-        id: "cid", ar: "التحقيقات الجنائية (CID)", en: "Criminal Inv.", open: false,
-        items: [
-          ["cid_major", "الجرائم الكبرى", "Major Crimes", "div"],
-          ["cid_org", "الجريمة المنظمة", "Organized Crime", "div"],
-          ["cid_narco", "مكافحة المخدرات", "Narcotics", "div"],
-          ["cid_arms", "تهريب الأسلحة", "Arms Trafficking", "div"],
-          ["cid_fin", "الجرائم المالية", "Financial Crimes", "div"],
-          ["cid_fraud", "الاحتيال والفساد", "Fraud & Corruption", "div"],
-          ["cid_gang", "وحدة العصابات", "Gang Task Force", "div"],
-          ["cid_kidnap", "الخطف والفدية", "Kidnapping", "div"],
-          ["cid_homicide", "جرائم القتل", "Homicide Support", "div"]
-        ]
-      },
-      {
-        id: "tac", ar: "العمليات التكتيكية (CIRG)", en: "Tactical / CIRG", open: false,
-        items: [
-          ["tac_hrt", "فريق إنقاذ الرهائن", "HRT Team", "div"],
-          ["tac_swat", "الفرق الخاصة SWAT", "SWAT Units", "div"],
-          ["tac_cnt", "فريق التفاوض", "Crisis Negotiation", "div"],
-          ["tac_air", "الدعم الجوي", "Aviation Unit", "div"],
-          ["tac_k9", "وحدة K9", "K9 Unit", "div"],
-          ["tac_eod", "تفكيك المتفجرات", "Bomb Squad / EOD", "div"],
-          ["tac_snipe", "الدعم الدقيق", "Precision Support", "div"],
-          ["tac_raid", "ملفات المداهمات", "Raid Planning", "div"],
-          ["tac_armory", "مستودع الأسلحة", "Armory & Gear", "div"]
-        ]
-      },
-      {
-        id: "lab", ar: "المختبر والأدلة والدعم", en: "Lab & Support", open: false,
-        items: [
-          ["lab_dna", "مختبر DNA", "DNA Lab", "div"],
-          ["lab_ball", "فحص المقذوفات", "Ballistics", "div"],
-          ["lab_fp", "البصمات", "Fingerprints", "div"],
-          ["lab_evid", "خزنة الأدلة", "Evidence Vault", "div"],
-          ["lab_acad", "أكاديمية كوانتيكو", "Quantico Academy", "div"],
-          ["lab_train", "التدريب والتأهيل", "Training Records", "div"],
-          ["lab_med", "الوحدة الطبية", "Medical Support", "div"],
-          ["lab_fleet", "أسطول المركبات", "Fleet Management", "div"],
-          ["lab_comms", "هندسة الاتصالات", "Comms Engineering", "div"]
-        ]
-      },
-      {
-        id: "min", ar: "الوزارات والتنسيق الحكومي", en: "Ministries Liaison", open: false,
-        items: [
-          ["min_portal", "بوابة الوزارات", "Ministries Portal", "div"],
-          ["min_interior", "تنسيق الداخلية", "Interior Liaison", "div"],
-          ["min_justice", "تنسيق العدل", "Justice / DOJ", "div"],
-          ["min_defense", "تنسيق الدفاع", "Defense Liaison", "div"],
-          ["min_foreign", "تنسيق الخارجية", "Foreign Affairs", "div"],
-          ["min_finance", "تنسيق المالية", "Finance Liaison", "div"],
-          ["min_joint", "العمليات المشتركة", "Joint Operations", "div"],
-          ["min_treaty", "الاتفاقيات والمحاضر", "Joint Agreements", "div"],
-          ["min_brief", "إيجاز الوزراء", "Ministerial Briefs", "div"]
-        ]
-      },
-      {
-        id: "admin", ar: "الإدارة والصلاحيات", en: "Administration", open: true,
-        items: [
-          ["users", "لوحة الأعضاء", "Members Panel", "lead"],
-          ["logs", "سجل التدقيق (Logs)", "Audit Logs", "owner"],
-          ["settings", "الإعدادات", "Settings", "core"]
-        ]
-      }
+      { id: "core", ar: "العمليات الأساسية", en: "Core Ops", open: true, items: [
+        ["dash", "لوحة القيادة", "Dashboard", "core"], ["cases", "القضايا الفدرالية", "Federal Cases", "core"],
+        ["undercover", "الأندركفر (السرية)", "Undercover Ops", "core"], ["radio", "الراديو والموجات", "Radio (1.0-5.5)", "core"],
+        ["idcard", "هويتي الفدرالية", "Federal ID", "core"], ["inbox", "الخاص (الرسائل)", "Private Inbox", "core"]
+      ]},
+      { id: "cmd", ar: "القيادة العليا (HQ)", en: "High Command", open: false, items: [
+        ["dir_office", "مكتب المدير العام", "Director Office", "div"], ["dep_office", "مكتب نائب المدير", "Deputy Director Office", "div"],
+        ["hq_orders", "الأوامر والتعاميم", "HQ Directives", "div"], ["hq_briefing", "الإيجاز اليومي", "Daily Briefing", "div"],
+        ["hq_strategy", "التخطيط الاستراتيجي", "Strategic Planning", "div"], ["hq_budget", "الميزانية والتجهيزات", "Budget & Assets", "div"],
+        ["hq_insp", "التفتيش الداخلي", "Inspection Div", "div"], ["hq_ia", "الشؤون الداخلية", "Internal Affairs", "div"]
+      ]},
+      { id: "intel", ar: "الاستخبارات والمكافحة", en: "Intelligence", open: false, items: [
+        ["int_dir", "مديرية الاستخبارات", "Intel Directorate", "div"], ["int_humint", "الاستخبارات البشرية", "HUMINT", "div"],
+        ["int_sigint", "استخبارات الإشارة", "SIGINT", "div"], ["int_osint", "المصادر المفتوحة", "OSINT", "div"],
+        ["int_ct", "مكافحة الإرهاب", "Counterterrorism", "div"], ["int_ci", "مكافحة التجسس", "Counterintelligence", "div"],
+        ["int_wmd", "أسلحة الدمار الشامل", "WMD Directorate", "div"], ["int_threat", "تحليل التهديدات", "Threat Analysis", "div"],
+        ["int_watch", "قائمة المراقبة", "Watchlist", "div"]
+      ]},
+      { id: "cyber", ar: "الوحدة السيبرانية", en: "Cyber Division", open: false, items: [
+        ["cy_ops", "العمليات السيبرانية", "Cyber Ops", "div"], ["cy_forensics", "الأدلة الرقمية", "Digital Forensics", "div"],
+        ["cy_malware", "تحليل البرمجيات", "Malware Lab", "div"], ["cy_darkweb", "رصد الدارك ويب", "Dark Web Unit", "div"],
+        ["cy_crypto", "تتبع العملات الرقمية", "Crypto Tracing", "div"], ["cy_network", "أمن الشبكات", "Network Defense", "div"],
+        ["cy_intrusion", "تحقيقات الاختراق", "Intrusion Cases", "div"], ["cy_signal", "فك التشفير", "Decryption Cell", "div"]
+      ]},
+      { id: "cid", ar: "التحقيقات الجنائية (CID)", en: "Criminal Inv.", open: false, items: [
+        ["cid_major", "الجرائم الكبرى", "Major Crimes", "div"], ["cid_org", "الجريمة المنظمة", "Organized Crime", "div"],
+        ["cid_narco", "مكافحة المخدرات", "Narcotics", "div"], ["cid_arms", "تهريب الأسلحة", "Arms Trafficking", "div"],
+        ["cid_fin", "الجرائم المالية", "Financial Crimes", "div"], ["cid_fraud", "الاحتيال والفساد", "Fraud & Corruption", "div"],
+        ["cid_gang", "وحدة العصابات", "Gang Task Force", "div"], ["cid_kidnap", "الخطف والفدية", "Kidnapping", "div"],
+        ["cid_homicide", "جرائم القتل", "Homicide Support", "div"]
+      ]},
+      { id: "tac", ar: "العمليات التكتيكية (CIRG)", en: "Tactical / CIRG", open: false, items: [
+        ["tac_hrt", "فريق إنقاذ الرهائن", "HRT Team", "div"], ["tac_swat", "الفرق الخاصة SWAT", "SWAT Units", "div"],
+        ["tac_cnt", "فريق التفاوض", "Crisis Negotiation", "div"], ["tac_air", "الدعم الجوي", "Aviation Unit", "div"],
+        ["tac_k9", "وحدة K9", "K9 Unit", "div"], ["tac_eod", "تفكيك المتفجرات", "Bomb Squad / EOD", "div"],
+        ["tac_snipe", "الدعم الدقيق", "Precision Support", "div"], ["tac_raid", "ملفات المداهمات", "Raid Planning", "div"],
+        ["tac_armory", "مستودع الأسلحة", "Armory & Gear", "div"]
+      ]},
+      { id: "lab", ar: "المختبر والأدلة والدعم", en: "Lab & Support", open: false, items: [
+        ["lab_dna", "مختبر DNA", "DNA Lab", "div"], ["lab_ball", "فحص المقذوفات", "Ballistics", "div"],
+        ["lab_fp", "البصمات", "Fingerprints", "div"], ["lab_evid", "خزنة الأدلة", "Evidence Vault", "div"],
+        ["lab_acad", "أكاديمية كوانتيكو", "Quantico Academy", "div"], ["lab_train", "التدريب والتأهيل", "Training Records", "div"],
+        ["lab_med", "الوحدة الطبية", "Medical Support", "div"], ["lab_fleet", "أسطول المركبات", "Fleet Management", "div"],
+        ["lab_comms", "هندسة الاتصالات", "Comms Engineering", "div"]
+      ]},
+      { id: "min", ar: "الوزارات والتنسيق الحكومي", en: "Ministries Liaison", open: false, items: [
+        ["min_portal", "بوابة الوزارات", "Ministries Portal", "div"], ["min_interior", "تنسيق الداخلية", "Interior Liaison", "div"],
+        ["min_justice", "تنسيق العدل", "Justice / DOJ", "div"], ["min_defense", "تنسيق الدفاع", "Defense Liaison", "div"],
+        ["min_foreign", "تنسيق الخارجية", "Foreign Affairs", "div"], ["min_finance", "تنسيق المالية", "Finance Liaison", "div"],
+        ["min_joint", "العمليات المشتركة", "Joint Operations", "div"], ["min_treaty", "الاتفاقيات والمحاضر", "Joint Agreements", "div"],
+        ["min_brief", "إيجاز الوزراء", "Ministerial Briefs", "div"]
+      ]},
+      { id: "admin", ar: "الإدارة والصلاحيات", en: "Administration", open: true, items: [
+        ["users", "لوحة الأعضاء", "Members Panel", "lead"], ["logs", "سجل التدقيق (Logs)", "Audit Logs", "owner"],
+        ["settings", "الإعدادات", "Settings", "core"]
+      ]}
     ];
+
+    function launchApp(event, platform) {
+      const targetUrl = platform === "discord" ? settings.discord_url : settings.tiktok_url;
+      if (!targetUrl) return true;
+      if (platform === "discord") {
+        const inviteCode = targetUrl.split("/").pop();
+        if (inviteCode && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+          event.preventDefault();
+          const appScheme = "discord://-/invite/" + inviteCode;
+          const startedAt = Date.now();
+          window.location.href = appScheme;
+          setTimeout(() => {
+            if (Date.now() - startedAt < 1800) {
+              window.open(targetUrl, "_blank", "noopener,noreferrer");
+            }
+          }, 900);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function applySocialLinks() {
+      const d = settings.discord_url || "https://discord.gg/hm4x5drWU";
+      const t = settings.tiktok_url || "https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8";
+      for (const id of ["loginDiscordLink", "sideDiscordLink"]) {
+        const el = document.getElementById(id);
+        if (el) el.href = d;
+      }
+      for (const id of ["loginTiktokLink", "sideTiktokLink"]) {
+        const el = document.getElementById(id);
+        if (el) el.href = t;
+      }
+    }
 
     function getFreqList() {
       const arr = [];
@@ -832,13 +823,14 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
 
     function applySettings(s) {
-      settings = s || {};
+      settings = { ...settings, ...(s || {}) };
       if (settings.theme_color) document.documentElement.style.setProperty("--accent", settings.theme_color);
       if (settings.app_name) {
         document.title = settings.app_name;
         document.getElementById("loginTitle").innerText = settings.app_name;
         document.getElementById("brandName").innerText = "🛡️ " + settings.app_name;
       }
+      applySocialLinks();
     }
 
     function applyLanguage(lang) {
@@ -920,7 +912,6 @@ const HTML_PAGE = `<!DOCTYPE html>
       renderSidebar();
     }
 
-    /* ===== الراديو الحقيقي (Web Audio API) ===== */
     function initAudio() {
       if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
       if (audioCtx.state === "suspended") audioCtx.resume();
@@ -1000,7 +991,6 @@ const HTML_PAGE = `<!DOCTYPE html>
       document.getElementById("dutyBody").classList.toggle("hidden");
     }
 
-    // سحب النافذة بالماوس
     (function makeDraggable() {
       const w = document.getElementById("dutyWidget");
       const h = document.getElementById("dutyDragHandle");
@@ -1285,6 +1275,8 @@ const HTML_PAGE = `<!DOCTYPE html>
         document.getElementById("ownerSettingsCard").classList.remove("hidden");
         document.getElementById("setAppName").value = settings.app_name || "";
         document.getElementById("setThemeColor").value = settings.theme_color || "#2563eb";
+        document.getElementById("setDiscordUrl").value = settings.discord_url || "";
+        document.getElementById("setTiktokUrl").value = settings.tiktok_url || "";
         document.getElementById("setMediaUrl").value = settings.training_media_url || "";
         document.getElementById("setMediaNotes").value = settings.training_notes || "";
       }
@@ -1313,13 +1305,15 @@ const HTML_PAGE = `<!DOCTYPE html>
       const payload = {
         app_name: document.getElementById("setAppName").value.trim() || "FBI COMMAND TERMINAL",
         theme_color: document.getElementById("setThemeColor").value,
+        discord_url: sanitizeExternalUrl(document.getElementById("setDiscordUrl").value, DEFAULT_DISCORD_URL),
+        tiktok_url: sanitizeExternalUrl(document.getElementById("setTiktokUrl").value, DEFAULT_TIKTOK_URL),
         training_media_url: document.getElementById("setMediaUrl").value.trim(),
         training_notes: document.getElementById("setMediaNotes").value.trim()
       };
       const res = await api("/api/settings", "POST", payload);
       if (res.ok) {
         applySettings(payload);
-        document.getElementById("setMsg").innerText = "✅ تم تحديث إعدادات النظام";
+        document.getElementById("setMsg").innerText = "✅ تم تحديث إعدادات النظام والروابط";
       }
     }
 
@@ -1448,7 +1442,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
-    // API عام لجميع الـ 72 قسماً
     if (url.startsWith("/api/divisions/")) {
       const parts = url.split("/").filter(Boolean);
       const sectionKey = decodeURIComponent(parts[2] || "");
@@ -1488,7 +1481,6 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true });
     }
 
-    // الأونر فقط
     if (url === "/api/logs" && req.method === "GET") {
       if (me.rank !== "OWNER") return sendJson(res, 403, { error: "Owner only" });
       const q = await pool.query("SELECT * FROM fbi_audit_logs ORDER BY id DESC LIMIT 200");
@@ -1497,16 +1489,20 @@ const server = http.createServer(async (req, res) => {
     if (url === "/api/settings" && req.method === "POST") {
       if (me.rank !== "OWNER") return sendJson(res, 403, { error: "Owner only" });
       const body = await parseBody(req);
-      for (const key of ["app_name", "theme_color", "training_media_url", "training_notes"]) {
-        if (typeof body[key] === "string") {
-          await pool.query("INSERT INTO fbi_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [key, body[key]]);
+      const cleanBody = {
+        ...body,
+        discord_url: typeof body.discord_url === "string" ? sanitizeExternalUrl(body.discord_url, DEFAULT_DISCORD_URL) : undefined,
+        tiktok_url: typeof body.tiktok_url === "string" ? sanitizeExternalUrl(body.tiktok_url, DEFAULT_TIKTOK_URL) : undefined
+      };
+      for (const key of ["app_name", "theme_color", "discord_url", "tiktok_url", "training_media_url", "training_notes"]) {
+        if (typeof cleanBody[key] === "string") {
+          await pool.query("INSERT INTO fbi_settings (key, value) VALUES ($1,$2) ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value", [key, cleanBody[key]]);
         }
       }
-      await logAudit(me.username, "SETTINGS_UPDATE", "تحديث إعدادات النظام");
+      await logAudit(me.username, "SETTINGS_UPDATE", "تحديث إعدادات النظام والروابط");
       return sendJson(res, 200, { ok: true });
     }
 
-    // لوحة الأعضاء: للأونر ورئيس الـ FBI ونائبه فقط
     if (url.startsWith("/api/users")) {
       if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res, 403, { error: "Leadership only" });
       if (url === "/api/users" && req.method === "GET") {
@@ -1544,7 +1540,7 @@ const server = http.createServer(async (req, res) => {
 initDB()
   .then(() => {
     server.listen(PORT, () => {
-      console.log(`FBI Terminal v3.0 (72 divisions + Radio 1.0-5.5) running on port ${PORT}`);
+      console.log(`FBI Terminal v3.1 (72 divisions + Radio 1.0-5.5 + Social Links) running on port ${PORT}`);
     });
   })
   .catch((err) => {
