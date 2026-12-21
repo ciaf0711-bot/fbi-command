@@ -1,5 +1,5 @@
 {
-  "name": "fbi-cjis-terminal",
+  "name": "fbi-command-terminal",
   "version": "1.0.0",
   "main": "server.js",
   "scripts": {
