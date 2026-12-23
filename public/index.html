@@ -1,1 +1,276 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
+  <link rel="stylesheet" href="/css/sectors.css" />
+</head>
+<body>
+  <div id="emergencyBar" class="emergency-bar hidden">
+    <div><span id="alertSectorTag" class="tag st-alert" style="background:#000;">HQ</span> <span id="alertText"></span></div>
+    <div style="display:flex;gap:6px;">
+      <button id="muteAlertBtn" class="secondary" style="padding:3px 9px;font-size:11px;" onclick="toggleMuteSiren()">MUTE</button>
+      <button id="clearAlertBtn" class="secondary hidden" style="padding:3px 9px;font-size:11px;" onclick="clearAlert()">CLEAR</button>
+    </div>
+  </div>
 
+  <div id="loginView" class="portal-shell hidden">
+    <div class="portal-hud-top"><div class="hud-wing-left"></div><div class="hud-center-rail"></div><div class="hud-wing-right"></div></div>
+    <main class="portal-main">
+      <div class="seal-wrap">
+        <svg viewBox="0 0 120 120" width="96" height="96" fill="none">
+          <circle cx="60" cy="60" r="52" stroke="#eab308" stroke-width="2.5" stroke-dasharray="3 2"/>
+          <path d="M60 28L82 37V58C82 74 72 85 60 92C48 85 38 74 38 58V37L60 28Z" fill="#0f172a" stroke="#eab308" stroke-width="2"/>
+          <text x="60" y="65" text-anchor="middle" fill="#facc15" font-size="16" font-weight="900">FBI</text>
+        </svg>
+      </div>
+      <h1 class="brand-title">FBI <span>COMMAND</span></h1>
+      <div class="brand-sub">NATIONAL CONTROL SYSTEM</div>
+      <div class="portal-card-frame">
+        <div class="portal-card">
+          <h2 style="text-align:center;margin:0 0 4px;letter-spacing:2px;font-size:16px;">SECURE ACCESS PORTAL</h2>
+          <div style="text-align:center;color:#94a3b8;font-size:12px;margin-bottom:16px;">Sign in to continue</div>
+          <div class="field-wrap"><span class="field-icon">👤</span><input id="loginUser" class="portal-input" placeholder="Username" autocomplete="username" /></div>
+          <div class="field-wrap"><span class="field-icon">🔑</span><input id="loginPass" class="portal-input" type="password" placeholder="Password" autocomplete="current-password" /><button type="button" class="eye-btn" onclick="togglePassVisibility()">👁</button></div>
+          <button class="signin-btn" onclick="login()">↪ Sign In</button>
+          <div id="loginErr" style="color:#f87171;font-size:12px;text-align:center;margin-top:8px;"></div>
+          <div class="socials-row">
+            <a class="social-pill" href="https://discord.com" target="_blank" rel="noopener">Discord</a>
+            <a class="social-pill" href="https://tiktok.com" target="_blank" rel="noopener">TikTok</a>
+            <a class="social-pill" href="https://youtube.com" target="_blank" rel="noopener">YouTube</a>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer class="portal-footer">
+      <div>FBI COMMAND • NATIONAL CONTROL SYSTEM</div>
+      <div>LOYALTY • DISCIPLINE • JUSTICE</div>
+      <div class="status-online">● SYSTEM ONLINE</div>
+    </footer>
+  </div>
+
+  <div id="appView" class="hidden">
+    <header class="topbar">
+      <div class="topbar-left"><button class="mobile-menu-btn" onclick="toggleSidebar()">≡</button><span>FBI COMMAND</span><span class="tag st-ok">ONLINE</span></div>
+      <div class="topbar-right">
+        <button class="secondary" style="padding:5px 10px;" onclick="openTab('federal_badge')">BADGE</button>
+        <button class="secondary" style="padding:5px 10px;" onclick="openTab('notifications')">ALERTS <span id="notifCount" class="notif-badge">0</span></button>
+        <span id="topUserName">Agent</span><span class="tag" id="topUserRank">RANK</span>
+        <button class="secondary" style="padding:5px 10px;" onclick="logout()">EXIT</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="content" data-sector="command_center">
+        <section id="tab-command_center">
+          <div class="sector-banner"><b>COMMAND CENTER</b><span class="tag st-ok">FEDERAL HQ</span></div>
+          <div class="kpi-grid">
+            <div class="kpi"><div class="lbl">Active Agents</div><div class="val" id="kpiAgents">0</div></div>
+            <div class="kpi"><div class="lbl">MDT Records</div><div class="val" id="kpiMdt">0</div></div>
+            <div class="kpi"><div class="lbl">Reports Archive</div><div class="val" id="kpiReports">0</div></div>
+            <div class="kpi"><div class="lbl">Open Cases</div><div class="val" id="kpiCases">0</div></div>
+            <div class="kpi"><div class="lbl">Tracked Units</div><div class="val" id="kpiUnits">0</div></div>
+            <div class="kpi"><div class="lbl">Pending Requests</div><div class="val" id="kpiRequests">0</div></div>
+          </div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><span>EMERGENCY BROADCAST (10-MIN SIREN)</span></div>
+              <div class="form-row"><input id="emSector" placeholder="Sector" /><input id="emMsg" placeholder="Emergency message" /><button class="danger" onclick="sendEmergency()">BROADCAST</button></div>
+              <table><thead><tr><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="cmdLogsTable"></tbody></table>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>LIVE UNITS</span></div>
+              <table><thead><tr><th>Callsign</th><th>Status</th><th>Sector</th></tr></thead><tbody id="cmdUnitsTable"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-mdt" class="hidden">
+          <div class="sector-banner"><b>MDT — DUTY, POINTS & RECORDS</b><span id="mdtDutyBadge" class="tag st-ok">ON DUTY</span></div>
+          <div class="panel">
+            <div class="form-row">
+              <button onclick="mdtClock('IN')">Clock In</button>
+              <button class="danger" onclick="mdtClock('OUT')">Clock Out</button>
+              <span class="tag" style="display:flex;align-items:center;justify-content:center;">My Points: <b id="myPointsVal" style="margin-left:5px;">0</b></span>
+            </div>
+            <div class="form-row">
+              <select id="ptTarget"></select>
+              <input id="ptAmount" type="number" min="1" placeholder="Points" />
+              <input id="ptReason" placeholder="Reason" />
+              <button onclick="mdtPoints('AWARD')">Award (+)</button>
+              <button class="danger" onclick="mdtPoints('DEDUCT')">Deduct (-)</button>
+            </div>
+            <div class="grid-2">
+              <table><thead><tr><th>Agent</th><th>Duty</th><th>Points</th><th>Hours</th></tr></thead><tbody id="mdtUsersPointsTable"></tbody></table>
+              <table><thead><tr><th>Agent</th><th>Delta</th><th>Reason</th><th>By</th></tr></thead><tbody id="mdtPointsLogTable"></tbody></table>
+            </div>
+          </div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><span>WARRANTS & BOLO</span></div>
+              <div class="form-row">
+                <input id="mdtPlate" placeholder="Plate / ID" /><input id="mdtName" placeholder="Subject" />
+                <select id="mdtWarrant"><option value="CLEAR">CLEAR</option><option value="WANTED">WANTED</option><option value="BOLO">BOLO</option></select>
+                <input id="mdtNotes" placeholder="Notes" /><button onclick="addMdt()">Save</button>
+              </div>
+              <table><thead><tr><th>ID/Plate</th><th>Subject</th><th>Status</th><th>Notes</th><th>By</th></tr></thead><tbody id="mdtTable"></tbody></table>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>REPORT DISPATCH</span></div>
+              <div class="form-row" style="flex-direction:column;">
+                <select id="repType"><option value="FIELD">FIELD</option><option value="INVESTIGATION">INVESTIGATION</option><option value="LEADER">LEADER</option></select>
+                <input id="repCode" placeholder="Report Code" /><input id="repTitle" placeholder="Title" />
+                <textarea id="repSummary" rows="3" placeholder="Summary"></textarea>
+                <button onclick="submitReportWithImage()">Generate Image & Dispatch</button>
+              </div>
+              <canvas id="reportCanvas" width="900" height="460" class="hidden"></canvas>
+              <div id="repPreviewWrap" class="hidden"><img id="repPreviewImg" style="width:100%;border-radius:8px;" /></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-federal_badge" class="hidden">
+          <div class="sector-banner"><b>FEDERAL BADGE BUILDER</b><span class="tag st-ok">OFFICIAL TEMPLATE</span></div>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="form-row"><input id="bdgFullName" placeholder="Full Name" /><input id="bdgRank" placeholder="Rank" /></div>
+              <div class="form-row"><input id="bdgUnit" placeholder="Unit / Division" /><input id="bdgCode" placeholder="Serial (e.g. FBI-7741)" /></div>
+              <div class="form-row">
+                <select id="bdgClearance"><option value="FEDERAL-CLASSIFIED">FEDERAL-CLASSIFIED</option><option value="HIGH-COMMAND">HIGH-COMMAND</option><option value="INVESTIGATIONS">INVESTIGATIONS</option><option value="FIELD-OPS">FIELD-OPS</option></select>
+                <input id="bdgDate" type="date" />
+              </div>
+              <div class="form-row"><input id="bdgPhotoInput" type="file" accept="image/*" /></div>
+              <div class="form-row">
+                <button onclick="renderFederalBadgePreview()">Preview</button>
+                <button onclick="saveFederalBadge()">Issue & Save</button>
+                <button class="secondary" onclick="downloadFederalBadge()">Download PNG</button>
+              </div>
+              <canvas id="federalBadgeCanvas" width="1200" height="780" style="width:100%;border-radius:10px;border:1px solid #2b3242;"></canvas>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>ISSUED BADGES</span></div>
+              <table><thead><tr><th>Code</th><th>Name</th><th>Rank</th><th>Unit</th><th>View</th></tr></thead><tbody id="badgesArchiveTable"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-reports" class="hidden">
+          <div class="sector-banner"><b>REPORT ARCHIVE & ROOMS</b></div>
+          <div class="panel">
+            <div class="form-row">
+              <button class="secondary" onclick="loadReportsRoom('all')">All Allowed</button>
+              <button class="secondary" onclick="loadReportsRoom('leadership_room')">Leadership</button>
+              <button class="secondary" onclick="loadReportsRoom('investigators_room')">Investigators</button>
+              <button class="secondary" onclick="loadReportsRoom('field_room')">Field</button>
+            </div>
+            <div id="reportsFeed"></div>
+          </div>
+        </section>
+
+        <section id="tab-tracker" class="hidden">
+          <div class="sector-banner"><b>UNIT TRACKER MAP</b><span class="tag st-ok">LIVE</span></div>
+          <div class="panel">
+            <div class="form-row">
+              <input id="unitCallsign" placeholder="Callsign" />
+              <select id="unitType"><option value="PATROL">PATROL</option><option value="TACTICAL">TACTICAL</option><option value="INTEL">INTEL</option><option value="AVIATION">AVIATION</option></select>
+              <select id="unitStatus"><option value="MOVING">MOVING</option><option value="STATIONARY">STATIONARY</option><option value="RESPONDING">RESPONDING</option><option value="OFFLINE">OFFLINE</option></select>
+              <input id="unitSector" placeholder="Sector" /><input id="unitSpeed" type="number" placeholder="Speed" /><button onclick="upsertUnit()">Upsert</button>
+            </div>
+            <div class="grid-2">
+              <div class="map-canvas-wrap"><canvas id="unitMapCanvas" width="760" height="330" onclick="handleMapClick(event)"></canvas></div>
+              <table><thead><tr><th>Unit</th><th>Status</th><th>Sector</th><th>Speed</th><th>Action</th></tr></thead><tbody id="unitsTable"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-cases" class="hidden">
+          <div class="sector-banner"><b>CASE BOARD</b></div>
+          <div class="panel">
+            <div class="form-row"><input id="caseCode" placeholder="Code" /><input id="caseTitle" placeholder="Title" /><input id="caseSuspect" placeholder="Suspect" /><select id="casePriority"><option value="HIGH">HIGH</option><option value="CRITICAL">CRITICAL</option><option value="NORMAL">NORMAL</option></select><button onclick="addCase()">Open Case</button></div>
+            <div id="casesBoard" class="case-board"></div>
+          </div>
+        </section>
+
+        <section id="tab-evidence" class="hidden">
+          <div class="sector-banner"><b>EVIDENCE VAULT</b></div>
+          <div class="panel">
+            <div class="form-row"><input id="evTag" placeholder="Tag" /><input id="evItem" placeholder="Item" /><input id="evCase" placeholder="Case Ref" /><input id="evCustody" placeholder="Custody" /><button onclick="addEvidence()">Deposit</button></div>
+            <div id="evidenceCards" class="evidence-grid"></div>
+          </div>
+        </section>
+
+        <section id="tab-requests" class="hidden">
+          <div class="sector-banner"><b>REQUESTS</b></div>
+          <div class="panel">
+            <div class="form-row"><input id="reqCode" placeholder="REQ-01" /><select id="reqType"><option value="PROMOTION">PROMOTION</option><option value="TRANSFER">TRANSFER</option><option value="WARRANT">WARRANT</option><option value="LEAVE">LEAVE</option></select><input id="reqDetails" placeholder="Details" /><button onclick="addRequest()">Submit</button></div>
+            <table><thead><tr><th>Code</th><th>Type</th><th>By</th><th>Details</th><th>Status</th><th>Review</th></tr></thead><tbody id="requestsTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-notifications" class="hidden">
+          <div class="sector-banner"><b>NOTIFICATIONS</b><button class="secondary" onclick="markAllRead()">Mark All Read</button></div>
+          <div class="panel"><table><thead><tr><th>Title</th><th>Message</th><th>Status</th><th>Open</th></tr></thead><tbody id="notifTable"></tbody></table></div>
+        </section>
+
+        <section id="tab-members" class="hidden">
+          <div class="sector-banner"><b>MEMBERS</b></div>
+          <div class="panel">
+            <div class="form-row"><input id="newUser" placeholder="Username" /><input id="newPass" type="password" placeholder="Password" /><input id="newFullName" placeholder="Full Name" /><select id="newRank"></select><button onclick="addUser()">Create</button></div>
+            <table><thead><tr><th>Agent</th><th>Rank</th><th>Radio</th><th>Sector</th><th>Change Rank</th></tr></thead><tbody id="usersTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-permissions" class="hidden">
+          <div class="sector-banner"><b>PERMISSIONS MATRIX</b><button onclick="savePermissions()">Save</button></div>
+          <div class="panel"><div id="permsEditor"></div></div>
+        </section>
+
+        <section id="tab-logs" class="hidden">
+          <div class="sector-banner"><b>AUDIT LOGS</b></div>
+          <div class="panel"><table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="logsTable"></tbody></table></div>
+        </section>
+
+        <section id="tab-agent_radar" class="hidden">
+          <div class="sector-banner"><b>AGENT RADAR</b><button class="secondary" onclick="toggleMyFreqVisibility()">Toggle Freq</button></div>
+          <div class="panel">
+            <div class="form-row"><input id="mySectorInput" placeholder="Sector" /><input id="myCoordsInput" placeholder="Coords" /><button onclick="updateMyLocation()">Update</button></div>
+            <table><thead><tr><th>Agent</th><th>Rank</th><th>Freq</th><th>Sector</th><th>Coords</th></tr></thead><tbody id="agentRadarTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-ministry" class="hidden">
+          <div class="sector-banner"><b id="minTitle">SECTOR</b></div>
+          <div class="panel">
+            <div class="form-row"><input id="minRef" placeholder="Ref" /><input id="minSubject" placeholder="Subject" /><input id="minDirective" placeholder="Directive" /><button onclick="addMinistry()">Add</button></div>
+            <table><thead><tr><th>Ref</th><th>Subject</th><th>Directive</th><th>By</th></tr></thead><tbody id="minTable"></tbody></table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div id="reportModal" class="modal-backdrop hidden" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="modal-box">
+      <div class="panel-head"><span id="modalRepTitle">REPORT</span><button class="secondary" onclick="reportModal.classList.add('hidden')">CLOSE</button></div>
+      <div id="modalRepMeta" style="font-size:12px;color:#94a3b8;margin-bottom:8px;"></div>
+      <p id="modalRepSummary" style="white-space:pre-wrap;"></p>
+      <img id="modalRepImg" style="width:100%;border-radius:8px;" />
+    </div>
+  </div>
+
+  <div id="dutyWidget" class="duty-widget hidden">
+    <div class="duty-head"><span>AGENTS & RADIO</span><button class="secondary" style="padding:2px 6px;font-size:10px;" onclick="toggleMyFreqVisibility()">FREQ</button></div>
+    <div class="duty-body">
+      <div style="display:flex;gap:5px;margin-bottom:7px;"><span class="freq-tag" id="myFreqPill">1.0</span><select id="quickFreq" style="flex:1;padding:3px;" onchange="quickSetFreq(this.value)"></select></div>
+      <div id="dutyList"></div>
+    </div>
+  </div>
+
+  <script src="/js/app.js"></script>
+  <script src="/js/mdt.js"></script>
+  <script src="/js/badge-builder.js"></script>
+  <script src="/js/sectors.js"></script>
+</body>
+</html>
