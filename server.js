@@ -7,9 +7,6 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_USER = process.env.OWNER_USER || "owner";
 const OWNER_PASS = process.env.OWNER_PASS || "FBI@2026";
 
-const DEFAULT_DISCORD_URL = "https://discord.gg/hm4x5drWU";
-const DEFAULT_TIKTOK_URL = "https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8";
-
 if (!DATABASE_URL) {
   console.error("Missing DATABASE_URL environment variable.");
   process.exit(1);
@@ -54,13 +51,20 @@ function getSession(req) {
 const HIGH_LEADERSHIP = new Set(["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR"]);
 const EMERGENCY_SENDERS = new Set(["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "MINISTER", "DEPUTY_MINISTER"]);
 
-const SECTOR_RANKS = {
+const DEFAULT_PERMISSIONS = {
+  command_center: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "SENIOR", "AGENT", "INVESTIGATOR", "CADET"],
   mdt: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "SENIOR", "AGENT", "INVESTIGATOR", "LSPD_CHIEF", "LSPD_OFFICER", "SWAT_CMD", "SWAT_OP"],
-  investigations: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "INVESTIGATOR", "SENIOR"],
+  reports: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "SENIOR", "AGENT", "INVESTIGATOR", "CADET"],
+  room_leadership: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR"],
+  room_investigators: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "INVESTIGATOR"],
+  tracker: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "AGENT", "INVESTIGATOR", "CIA_AGENT", "CIA_DIR"],
+  cases: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "INVESTIGATOR", "SENIOR"],
   evidence: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "INVESTIGATOR", "AGENT"],
-  tracker: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "AGENT", "CIA_AGENT", "CIA_DIR"],
+  requests: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "HR_MANAGER", "HR_OFFICER", "SENIOR", "AGENT", "CADET"],
+  members: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "HR_MANAGER"],
+  permissions: ["OWNER", "FBI_DIRECTOR"],
+  logs: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER"],
   agent_radar: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "AGENT", "SENIOR", "INVESTIGATOR"],
-  reports: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "COMMANDER", "SUPERVISOR", "SENIOR", "AGENT", "CADET"],
   hr_citizens: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "HR_MANAGER", "HR_OFFICER", "SUPERVISOR"],
   lspd: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "LSPD_CHIEF", "LSPD_OFFICER"],
   swat: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "SWAT_CMD", "SWAT_OP"],
@@ -68,6 +72,8 @@ const SECTOR_RANKS = {
   jd: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "MINISTER", "DEPUTY_MINISTER", "JD_JUDGE", "JD_PROSECUTOR"],
   esm: ["OWNER", "FBI_DIRECTOR", "DEPUTY_DIRECTOR", "ESM_DIR", "ESM_MEDIC"]
 };
+
+let runtimePermissions = { ...DEFAULT_PERMISSIONS };
 
 const ALL_RANKS = [
   "CADET", "AGENT", "SENIOR", "SUPERVISOR", "COMMANDER",
@@ -80,7 +86,7 @@ const ALL_RANKS = [
 
 function canAccessSector(rank, sector) {
   if (rank === "OWNER") return true;
-  const allowed = SECTOR_RANKS[sector];
+  const allowed = runtimePermissions[sector] || DEFAULT_PERMISSIONS[sector];
   return Array.isArray(allowed) && allowed.includes(rank);
 }
 
@@ -89,6 +95,17 @@ async function logAudit(actor, action, details = "") {
     await pool.query("INSERT INTO fbi_audit_logs (actor, action, details) VALUES ($1, $2, $3)", [actor, action, details]);
   } catch (e) {
     console.error("Audit log error:", e.message);
+  }
+}
+
+async function pushNotification(targetRank, targetUser, title, body, linkTab = "command_center") {
+  try {
+    await pool.query(
+      "INSERT INTO fbi_notifications (target_rank, target_user, title, body, link_tab) VALUES ($1, $2, $3, $4, $5)",
+      [targetRank || null, targetUser || null, title, body, linkTab]
+    );
+  } catch (e) {
+    console.error("Notification error:", e.message);
   }
 }
 
@@ -111,17 +128,20 @@ async function initDB() {
     "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS on_duty BOOLEAN DEFAULT FALSE;",
     "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS current_sector VARCHAR(40) DEFAULT 'HQ-CENTRAL';",
     "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS coords VARCHAR(40) DEFAULT '34.0522, -118.2437';",
-    "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS lang VARCHAR(5) DEFAULT 'ar';",
-    "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS panel_side VARCHAR(10) DEFAULT 'right';",
     "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS duty_seconds INTEGER DEFAULT 0;",
     "ALTER TABLE fbi_users ADD COLUMN IF NOT EXISTS duty_started_at TIMESTAMP NULL;"
   ]) await pool.query(col);
 
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_mdt_records (id SERIAL PRIMARY KEY, plate_or_id VARCHAR(50) NOT NULL, subject_name TEXT NOT NULL, warrant_status VARCHAR(25) DEFAULT 'CLEAR', bolo_notes TEXT DEFAULT '', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_investigations (id SERIAL PRIMARY KEY, case_code VARCHAR(30) NOT NULL, title TEXT NOT NULL, suspect TEXT DEFAULT 'غير محدد', lead_investigator VARCHAR(60) DEFAULT '', status VARCHAR(20) DEFAULT 'OPEN', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_investigations (id SERIAL PRIMARY KEY, case_code VARCHAR(30) NOT NULL, title TEXT NOT NULL, suspect TEXT DEFAULT 'UNSPECIFIED', lead_investigator VARCHAR(60) DEFAULT '', status VARCHAR(20) DEFAULT 'OPEN', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_evidence (id SERIAL PRIMARY KEY, tag_code VARCHAR(40) NOT NULL, item_name TEXT NOT NULL, case_ref VARCHAR(40) DEFAULT '', custody_chain TEXT DEFAULT '', status VARCHAR(25) DEFAULT 'VAULTED', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_gps_trackers (id SERIAL PRIMARY KEY, tracker_code VARCHAR(40) NOT NULL, target_label TEXT NOT NULL, sector VARCHAR(40) NOT NULL, coords VARCHAR(50) NOT NULL, status VARCHAR(20) DEFAULT 'LOCKED', updated_by VARCHAR(50), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_reports (id SERIAL PRIMARY KEY, report_code VARCHAR(30) NOT NULL, report_type VARCHAR(40) DEFAULT 'FIELD', summary TEXT NOT NULL, status VARCHAR(20) DEFAULT 'PENDING', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_reports_v2 (id SERIAL PRIMARY KEY, report_code VARCHAR(40) NOT NULL, report_type VARCHAR(25) NOT NULL DEFAULT 'FIELD', room_key VARCHAR(30) NOT NULL DEFAULT 'field_room', title TEXT NOT NULL, summary TEXT NOT NULL, image_data_url TEXT DEFAULT '', status VARCHAR(20) DEFAULT 'ARCHIVED', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_units_tracker (id SERIAL PRIMARY KEY, callsign VARCHAR(30) UNIQUE NOT NULL, unit_type VARCHAR(30) DEFAULT 'PATROL', status VARCHAR(20) DEFAULT 'MOVING', sector VARCHAR(40) DEFAULT 'DOWNTOWN', x_pct REAL DEFAULT 50, y_pct REAL DEFAULT 50, speed_mph INTEGER DEFAULT 0, notes TEXT DEFAULT '', updated_by VARCHAR(50), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_requests (id SERIAL PRIMARY KEY, req_code VARCHAR(30) NOT NULL, req_type VARCHAR(30) NOT NULL, details TEXT NOT NULL, status VARCHAR(20) DEFAULT 'PENDING', reviewed_by VARCHAR(50) DEFAULT '', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_notifications (id SERIAL PRIMARY KEY, target_rank VARCHAR(30), target_user VARCHAR(50), title TEXT NOT NULL, body TEXT NOT NULL, link_tab VARCHAR(40) DEFAULT 'command_center', is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_permissions (sector_key VARCHAR(40) PRIMARY KEY, allowed_ranks TEXT NOT NULL);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_hr_citizens (id SERIAL PRIMARY KEY, citizen_name TEXT NOT NULL, national_id VARCHAR(40) NOT NULL, request_type VARCHAR(40) DEFAULT 'APPLICATION', notes TEXT DEFAULT '', status VARCHAR(20) DEFAULT 'REVIEW', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_ministry_records (id SERIAL PRIMARY KEY, ministry VARCHAR(20) NOT NULL, ref_code VARCHAR(40) NOT NULL, subject TEXT NOT NULL, directive TEXT DEFAULT '', status VARCHAR(20) DEFAULT 'ACTIVE', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_audit_logs (id SERIAL PRIMARY KEY, actor VARCHAR(50) NOT NULL, action VARCHAR(80) NOT NULL, details TEXT DEFAULT '', created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
@@ -134,6 +154,30 @@ async function initDB() {
       [OWNER_USER, hashPass(OWNER_PASS)]
     );
   }
+
+  for (const [sectorKey, ranks] of Object.entries(DEFAULT_PERMISSIONS)) {
+    const found = await pool.query("SELECT sector_key FROM fbi_permissions WHERE sector_key=$1", [sectorKey]);
+    if (!found.rows.length) {
+      await pool.query("INSERT INTO fbi_permissions (sector_key, allowed_ranks) VALUES ($1,$2)", [sectorKey, JSON.stringify(ranks)]);
+    }
+  }
+  const permsQ = await pool.query("SELECT sector_key, allowed_ranks FROM fbi_permissions");
+  for (const row of permsQ.rows) {
+    try { runtimePermissions[row.sector_key] = JSON.parse(row.allowed_ranks); } catch {}
+  }
+
+  const unitsCount = await pool.query("SELECT COUNT(*)::int AS cnt FROM fbi_units_tracker");
+  if ((unitsCount.rows[0]?.cnt || 0) === 0) {
+    await pool.query(`
+      INSERT INTO fbi_units_tracker (callsign, unit_type, status, sector, x_pct, y_pct, speed_mph, notes, updated_by) VALUES
+      ('UNIT-100', 'COMMAND', 'MOVING', 'DOWNTOWN', 58, 34, 42, 'Executive escort', 'SYSTEM'),
+      ('UNIT-101', 'PATROL', 'MOVING', 'WESTSIDE', 26, 48, 55, 'Highway corridor', 'SYSTEM'),
+      ('SWAT-400', 'TACTICAL', 'RESPONDING', 'CENTRAL', 47, 56, 78, 'Code 3 dispatch', 'SYSTEM'),
+      ('INV-02', 'INTEL', 'STATIONARY', 'HARBOR', 62, 66, 0, 'Surveillance lock', 'SYSTEM'),
+      ('AIR-01', 'AVIATION', 'MOVING', 'SOUTHPORT', 74, 78, 110, 'Aerial overwatch', 'SYSTEM')
+      ON CONFLICT (callsign) DO NOTHING;
+    `);
+  }
 }
 
 async function settleDutyTime(userId) {
@@ -145,291 +189,513 @@ async function settleDutyTime(userId) {
   `, [userId]);
 }
 
+function resolveRoomForReportType(reportType) {
+  const t = String(reportType || "FIELD").toUpperCase();
+  if (t === "LEADER") return "leadership_room";
+  if (t === "INVESTIGATION") return "investigators_room";
+  return "field_room";
+}
+
+function canReadRoom(rank, roomKey) {
+  if (rank === "OWNER") return true;
+  if (roomKey === "leadership_room") return canAccessSector(rank, "room_leadership");
+  if (roomKey === "investigators_room") return canAccessSector(rank, "room_investigators");
+  return canAccessSector(rank, "reports");
+}
+
 const HTML_PAGE = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
+<html lang="en" dir="ltr">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FBI COMMAND — NATIONAL CONTROL</title>
+  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
   <style>
-    :root { --accent: #dc2626; --bg: #050609; --panel: #0c0e14; --panel-2: #080a0e; --border: #202634; --text: #f1f5f9; --muted: #94a3b8; }
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
-    .hidden { display: none !important; }
-    input, select, textarea, button, a.btn-link { padding: 9px 12px; border-radius: 6px; border: 1px solid #2b3242; background: #090b10; color: #fff; font-size: 13px; outline: none; text-decoration: none; }
-    input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(220,38,38,0.25); }
-    button, a.btn-link { background: var(--accent); border: none; cursor: pointer; font-weight: 700; transition: 0.18s; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
-    button:hover, a.btn-link:hover { filter: brightness(1.14); transform: translateY(-1px); }
-    button.secondary, a.btn-link.secondary { background: #141822; border: 1px solid #2b3242; color: #e2e8f0; }
-    button.danger { background: #991b1b; }
+    :root { --accent:#dc2626; --accent-dark:#7f1d1d; --gold:#eab308; --bg:#050609; --panel:#0c0e14; --panel-2:#080a0e; --border:#202634; --text:#f1f5f9; --muted:#94a3b8; }
+    * { box-sizing:border-box; font-family:system-ui,-apple-system,'Segoe UI',sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
+    .hidden { display:none !important; }
+    input,select,textarea,button,a.btn-link { padding:9px 12px; border-radius:6px; border:1px solid #2b3242; background:#090b10; color:#fff; font-size:13px; outline:none; text-decoration:none; }
+    input:focus,select:focus,textarea:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(220,38,38,.25); }
+    button,a.btn-link { background:var(--accent); border:none; cursor:pointer; font-weight:700; transition:.16s; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
+    button:hover,a.btn-link:hover { filter:brightness(1.14); }
+    button.secondary,a.btn-link.secondary { background:#141822; border:1px solid #2b3242; color:#e2e8f0; }
+    button.danger { background:#991b1b; }
 
-    .emergency-bar { position: sticky; top: 0; z-index: 60; background: linear-gradient(90deg, #7f1d1d, #dc2626, #7f1d1d); color: #fff; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12.5px; font-weight: 700; }
+    .emergency-bar { position:sticky; top:0; z-index:95; background:linear-gradient(90deg,#7f1d1d,#dc2626,#7f1d1d); color:#fff; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px; font-weight:700; flex-wrap:wrap; }
 
-    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; background: radial-gradient(circle at 50% 15%, rgba(220,38,38,0.26), #050609 62%); }
-    .login-box { width: 100%; max-width: 440px; background: rgba(12,14,20,0.96); border: 1px solid rgba(220,38,38,0.55); border-radius: 14px; padding: 28px; box-shadow: 0 25px 75px rgba(0,0,0,0.88); }
-    .fbi-emblem { width: 108px; height: 108px; margin: 0 auto 14px; border-radius: 50%; border: 2px solid #dc2626; background: radial-gradient(circle, #1f080c 0%, #07080c 72%); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 32px rgba(220,38,38,0.42); }
-    .fbi-emblem svg { width: 84px; height: 84px; }
+    /* === LOGIN PORTAL (MATCHING REFERENCE) === */
+    .portal-shell {
+      position:relative; min-height:100vh; display:flex; flex-direction:column; justify-content:space-between;
+      background:
+        radial-gradient(ellipse 65% 45% at 50% 8%, rgba(220,38,38,.18), transparent 70%),
+        radial-gradient(circle at 12% 85%, rgba(220,38,38,.14), transparent 45%),
+        radial-gradient(circle at 88% 72%, rgba(220,38,38,.14), transparent 45%),
+        repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 1px, transparent 1px 44px),
+        repeating-linear-gradient(90deg, rgba(255,255,255,.018) 0 1px, transparent 1px 44px),
+        linear-gradient(180deg, #06070a 0%, #090b10 55%, #050608 100%);
+      overflow:hidden;
+    }
+    .portal-hud-top {
+      position:relative; height:42px; display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none;
+    }
+    .hud-wing-left, .hud-wing-right {
+      width:34%; height:26px; background:linear-gradient(90deg, #dc2626, #7f1d1d 65%, transparent);
+      clip-path:polygon(0 0, 100% 0, calc(100% - 28px) 100%, 0 100%); opacity:.9;
+    }
+    .hud-wing-right {
+      background:linear-gradient(270deg, #dc2626, #7f1d1d 65%, transparent);
+      clip-path:polygon(28px 100%, 100% 0, 100% 100%, 0 100%);
+    }
+    .hud-center-rail {
+      flex:1; height:6px; margin-top:4px;
+      background:linear-gradient(90deg, transparent, rgba(220,38,38,.75) 20%, rgba(220,38,38,.75) 80%, transparent);
+    }
+    .watermark-fbi {
+      position:absolute; top:112px; left:50%; transform:translateX(-50%);
+      font-size:clamp(92px, 16vw, 190px); font-weight:950; letter-spacing:26px;
+      color:rgba(255,255,255,.035); user-select:none; pointer-events:none; white-space:nowrap;
+    }
+    .portal-main {
+      position:relative; z-index:2; display:flex; flex-direction:column; align-items:center;
+      padding:8px 18px 24px; max-width:540px; width:100%; margin:0 auto;
+    }
+    .seal-wrap {
+      width:128px; height:128px; border-radius:50%;
+      background:radial-gradient(circle at 35% 30%, #1c2233, #0a0d16 70%);
+      border:3px solid #eab308;
+      box-shadow:0 0 0 3px rgba(15,23,42,.9), 0 0 38px rgba(234,179,8,.28), 0 14px 36px rgba(0,0,0,.85);
+      display:flex; align-items:center; justify-content:center; margin-bottom:10px;
+    }
+    .brand-title {
+      font-size:clamp(30px, 5vw, 44px); font-weight:950; letter-spacing:2px; font-style:italic;
+      line-height:1.05; text-transform:uppercase; text-align:center;
+      text-shadow:0 4px 24px rgba(0,0,0,.9);
+    }
+    .brand-title span.cmd { color:#ef4444; }
+    .brand-subtitle-row {
+      display:flex; align-items:center; gap:12px; margin:6px 0 18px;
+      color:#cbd5e1; font-size:11px; letter-spacing:4.5px; text-transform:uppercase; font-weight:700;
+    }
+    .brand-subtitle-row::before, .brand-subtitle-row::after {
+      content:""; width:52px; height:1.5px; background:linear-gradient(90deg, transparent, #dc2626);
+    }
+    .brand-subtitle-row::after { background:linear-gradient(270deg, transparent, #dc2626); }
 
-    .topbar { height: 58px; background: #090b10; border-bottom: 1px solid var(--border); padding: 0 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 25; }
-    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; font-weight: 700; }
-    .menu-btn { background: #141822; border: 1px solid #2b3242; color: #fff; width: 40px; height: 40px; border-radius: 8px; font-size: 21px; }
-    .online-pill { display: inline-flex; align-items: center; gap: 7px; padding: 4px 12px; border-radius: 999px; border: 1px solid rgba(34,197,94,0.45); background: rgba(22,163,74,0.12); color: #4ade80; font-size: 12px; }
-    .online-pill i { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; }
+    .portal-card-frame {
+      width:100%; padding:2px;
+      background:linear-gradient(180deg, rgba(239,68,68,.95), rgba(127,29,29,.45) 55%, rgba(239,68,68,.85));
+      clip-path:polygon(28px 0, calc(100% - 28px) 0, 100% 28px, 100% calc(100% - 28px), calc(100% - 28px) 100%, 28px 100%, 0 calc(100% - 28px), 0 28px);
+      box-shadow:0 24px 70px rgba(0,0,0,.9), 0 0 42px rgba(220,38,38,.22);
+    }
+    .portal-card {
+      background:linear-gradient(180deg, rgba(16,12,16,.96) 0%, rgba(9,10,15,.98) 100%);
+      clip-path:polygon(27px 0, calc(100% - 27px) 0, 100% 27px, 100% calc(100% - 27px), calc(100% - 27px) 100%, 27px 100%, 0 calc(100% - 27px), 0 27px);
+      padding:26px 30px 24px;
+    }
+    .lock-icon-box { text-align:center; color:#ef4444; margin-bottom:6px; }
+    .portal-heading { text-align:center; font-size:17px; font-weight:800; letter-spacing:2.4px; text-transform:uppercase; margin:0; }
+    .portal-sub { text-align:center; color:#94a3b8; font-size:12px; margin:4px 0 18px; }
+    .field-wrap { position:relative; margin-bottom:12px; }
+    .field-icon { position:absolute; left:13px; top:50%; transform:translateY(-50%); color:#94a3b8; pointer-events:none; display:flex; }
+    .portal-input {
+      width:100%; padding:12px 42px 12px 40px; border-radius:8px;
+      background:rgba(13,15,22,.92); border:1px solid rgba(148,163,184,.22); color:#f8fafc; font-size:13.5px;
+    }
+    .portal-input:focus { border-color:#ef4444; box-shadow:0 0 0 2px rgba(239,68,68,.25); }
+    .eye-btn {
+      position:absolute; right:8px; top:50%; transform:translateY(-50%);
+      background:transparent; border:none; color:#94a3b8; padding:4px 6px;
+    }
+    .signin-btn {
+      width:100%; padding:12px; border-radius:8px; margin-top:4px;
+      background:linear-gradient(180deg, #dc2626 0%, #8f1414 100%);
+      border:1px solid rgba(248,113,113,.35); color:#fff; font-size:14px; font-weight:800; letter-spacing:.5px;
+      box-shadow:0 8px 24px rgba(185,28,28,.4);
+    }
+    .divider-label {
+      display:flex; align-items:center; gap:10px; color:#64748b; font-size:10px;
+      letter-spacing:3px; text-transform:uppercase; margin:18px 0 12px;
+    }
+    .divider-label::before, .divider-label::after { content:""; flex:1; height:1px; background:rgba(148,163,184,.18); }
+    .socials-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+    .social-pill {
+      background:rgba(15,18,27,.9); border:1px solid rgba(148,163,184,.2); border-radius:8px;
+      padding:9px 10px; color:#e2e8f0; font-size:12px; font-weight:700; display:flex; align-items:center; justify-content:center; gap:7px;
+    }
+    .social-pill:hover { border-color:rgba(239,68,68,.65); background:rgba(28,18,24,.95); }
 
-    .sidebar-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.68); z-index: 95; display: none; }
-    .sidebar-backdrop.open { display: block; }
-    .sidebar { position: fixed; top: 0; bottom: 0; right: 0; width: 320px; max-width: 90vw; background: var(--panel-2); border-left: 1px solid var(--border); padding: 16px 12px; overflow-y: auto; z-index: 100; transform: translateX(105%); transition: transform 0.25s ease; }
-    html[dir="ltr"] .sidebar { right: auto; left: 0; border-left: none; border-right: 1px solid var(--border); transform: translateX(-105%); }
-    .sidebar.open { transform: translateX(0); }
+    .portal-footer {
+      position:relative; z-index:2; height:42px; padding:0 22px;
+      border-top:1px solid rgba(220,38,38,.55);
+      background:linear-gradient(180deg, rgba(16,8,10,.92), rgba(5,6,9,.98));
+      display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap;
+      font-size:11px; letter-spacing:2px; text-transform:uppercase; color:#94a3b8;
+    }
+    .footer-dot-red { color:#ef4444; margin:0 6px; }
+    .status-online { display:inline-flex; align-items:center; gap:7px; color:#22c55e; font-weight:800; }
+    .status-online::before { content:""; width:8px; height:8px; border-radius:50%; background:#22c55e; box-shadow:0 0 10px #22c55e; }
 
-    .content { padding: 18px 20px; }
-    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(140px, 1fr)); gap: 10px; margin-bottom: 16px; }
-    @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
-    .kpi-card { background: var(--panel); border: 1px solid var(--border); border-top: 2px solid var(--accent); border-radius: 10px; padding: 14px; }
-    .kpi-card .val { font-size: 26px; font-weight: 800; margin-top: 4px; }
+    /* === APP SHELL === */
+    .layout { display:grid; grid-template-columns:255px 1fr; min-height:calc(100vh - 58px); }
+    .sidebar { background:var(--panel-2); border-right:1px solid var(--border); padding:14px 10px; }
+    .topbar { height:58px; background:#090b10; border-bottom:1px solid var(--border); padding:0 16px; display:flex; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:0; z-index:30; }
+    .topbar-left,.topbar-right { display:flex; align-items:center; gap:10px; font-weight:700; }
+    .mobile-menu-btn { display:none; width:38px; height:38px; font-size:20px; background:#141822; border:1px solid #2b3242; }
+    @media (max-width:960px) {
+      .layout { grid-template-columns:1fr; }
+      .sidebar { position:fixed; top:58px; bottom:0; left:0; width:270px; z-index:80; transform:translateX(-105%); transition:transform .22s ease; }
+      .sidebar.open { transform:translateX(0); }
+      .mobile-menu-btn { display:inline-flex; }
+    }
+    .nav-btn { width:100%; background:transparent; color:#e2e8f0; border:1px solid transparent; border-radius:7px; padding:9px 11px; margin-bottom:3px; justify-content:space-between; font-size:12.5px; }
+    .nav-btn:hover { background:#141822; }
+    .nav-btn.active { background:rgba(220,38,38,.2); border-color:rgba(220,38,38,.7); color:#fff; }
+    .nav-btn.locked { opacity:.42; }
+    .nav-cat { font-size:10.5px; color:#f87171; padding:10px 8px 4px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; }
 
-    .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 14px; }
-    .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 700; }
-    .grid-form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .grid-form > * { flex: 1; min-width: 145px; }
+    .content { padding:18px; }
+    .kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(130px,1fr)); gap:10px; margin-bottom:14px; }
+    @media (max-width:1200px) { .kpi-grid { grid-template-columns:repeat(2,1fr); } }
+    .kpi { background:var(--panel); border:1px solid var(--border); border-top:2px solid var(--accent); border-radius:10px; padding:12px; }
+    .kpi .lbl { color:var(--muted); font-size:10.5px; text-transform:uppercase; }
+    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; }
 
-    table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 9px 8px; text-align: start; border-bottom: 1px solid #1a202c; font-size: 12.5px; }
-    th { color: var(--muted); font-size: 11px; }
-    .tag { padding: 2px 8px; border-radius: 5px; font-size: 11px; font-weight: 700; background: #1a202c; color: #e2e8f0; border: 1px solid #2e3749; }
-    .st-alert { background: rgba(220,38,38,0.2); color: #fca5a5; border-color: rgba(248,113,113,0.45); }
-    .st-ok { background: rgba(22,163,74,0.18); color: #4ade80; border-color: rgba(34,197,94,0.35); }
+    .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:15px; margin-bottom:14px; }
+    .panel-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; font-weight:700; flex-wrap:wrap; }
+    .grid-2 { display:grid; grid-template-columns:1.4fr 1fr; gap:14px; }
+    @media (max-width:1050px) { .grid-2 { grid-template-columns:1fr; } }
+    .form-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+    .form-row > * { flex:1; min-width:140px; }
 
-    .cat-title { font-size: 11.5px; color: #f87171; padding: 10px 8px 4px; font-weight: 800; }
-    .nav-item { width: 100%; background: transparent; color: #e2e8f0; border: 1px solid transparent; border-radius: 7px; padding: 9px 12px; margin-bottom: 3px; display: flex; justify-content: space-between; align-items: center; font-size: 13px; text-align: start; }
-    .nav-item:hover { background: #141822; }
-    .nav-item.active { background: rgba(220,38,38,0.2); border-color: rgba(220,38,38,0.7); }
-    .nav-item.locked { opacity: 0.45; }
+    table { width:100%; border-collapse:collapse; }
+    th,td { padding:8px; text-align:left; border-bottom:1px solid #1a202c; font-size:12px; }
+    th { color:var(--muted); font-size:10.5px; text-transform:uppercase; }
+    .tag { padding:2px 7px; border-radius:5px; font-size:10.5px; font-weight:700; background:#1a202c; color:#e2e8f0; border:1px solid #2e3749; }
+    .st-alert { background:rgba(220,38,38,.2); color:#fca5a5; border-color:rgba(248,113,113,.45); }
+    .st-ok { background:rgba(22,163,74,.18); color:#4ade80; border-color:rgba(34,197,94,.35); }
 
-    .radar-grid { display: grid; grid-template-columns: 330px 1fr; gap: 16px; align-items: start; }
-    @media (max-width: 920px) { .radar-grid { grid-template-columns: 1fr; } }
-    #agentRadarCanvas { width: 310px; height: 310px; border-radius: 50%; border: 2px solid rgba(220,38,38,0.75); background: #06080d; display: block; margin: 0 auto; box-shadow: 0 0 30px rgba(220,38,38,0.25); }
+    .map-canvas-wrap { position:relative; background:#06080d; border:1px solid rgba(220,38,38,.45); border-radius:10px; overflow:hidden; min-height:330px; }
+    #unitMapCanvas { width:100%; height:330px; display:block; cursor:crosshair; }
 
-    .duty-widget { position: fixed; bottom: 16px; left: 16px; width: 278px; z-index: 90; background: rgba(10,12,18,0.96); border: 1px solid rgba(220,38,38,0.65); border-radius: 10px; overflow: hidden; }
-    .duty-widget.right-side { left: auto; right: 16px; }
-    .duty-head { background: #141822; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; }
-    .duty-body { padding: 10px; max-height: 260px; overflow-y: auto; }
-    .duty-row { display: flex; justify-content: space-between; align-items: center; background: #07090e; border: 1px solid #1e2432; border-radius: 6px; padding: 6px 8px; margin-bottom: 5px; font-size: 11.5px; }
-    .freq-tag { font-family: ui-monospace, monospace; background: rgba(220,38,38,0.2); color: #fca5a5; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
-    .err { color: #f87171; font-size: 12.5px; margin-top: 8px; text-align: center; }
+    .report-card { background:#080a0f; border:1px solid #232a3b; border-radius:10px; padding:12px; margin-bottom:10px; }
+    .report-card img { width:100%; max-height:240px; object-fit:contain; border-radius:6px; border:1px solid #262e40; background:#050609; margin-top:8px; }
+
+    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:120; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .modal-box { width:100%; max-width:740px; background:var(--panel); border:1px solid rgba(220,38,38,.65); border-radius:12px; padding:18px; max-height:90vh; overflow-y:auto; }
+
+    .duty-widget { position:fixed; bottom:14px; right:14px; width:265px; z-index:85; background:rgba(10,12,18,.96); border:1px solid rgba(220,38,38,.65); border-radius:10px; overflow:hidden; }
+    .duty-head { background:#141822; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:700; }
+    .duty-body { padding:9px; max-height:220px; overflow-y:auto; }
+    .duty-row { display:flex; justify-content:space-between; align-items:center; background:#07090e; border:1px solid #1e2432; border-radius:6px; padding:5px 8px; margin-bottom:5px; font-size:11px; }
+    .freq-tag { font-family:ui-monospace,monospace; background:rgba(220,38,38,.2); color:#fca5a5; padding:1px 6px; border-radius:4px; font-size:10.5px; }
+    .notif-badge { background:#dc2626; color:#fff; border-radius:999px; padding:1px 6px; font-size:10px; }
   </style>
 </head>
 <body>
   <div id="emergencyBar" class="emergency-bar hidden">
     <div><span id="alertSectorTag" class="tag st-alert" style="background:#000;">HQ</span> <span id="alertText"></span></div>
-    <button id="clearAlertBtn" class="secondary hidden" style="padding:3px 9px;font-size:11px;" onclick="clearAlert()">إيقاف</button>
-  </div>
-
-  <div id="loginView" class="login-wrap">
-    <div class="login-box">
-      <div class="fbi-emblem" aria-label="FBI Seal">
-        <svg viewBox="0 0 100 100" fill="none">
-          <circle cx="50" cy="50" r="46" stroke="#dc2626" stroke-width="2.5"/>
-          <circle cx="50" cy="50" r="37" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="3 3"/>
-          <path d="M50 18L76 29V51C76 68 65 80 50 86C35 80 24 68 24 51V29L50 18Z" fill="#14080b" stroke="#f8fafc" stroke-width="2"/>
-          <text x="50" y="57" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900" letter-spacing="1.5">FBI</text>
-        </svg>
-      </div>
-      <h2 style="margin:0;text-align:center;letter-spacing:1.5px;">FBI COMMAND</h2>
-      <div style="text-align:center;color:var(--muted);font-size:11.5px;margin:4px 0 18px;">FEDERAL BUREAU OF INVESTIGATION — RP</div>
-      <div class="grid-form" style="flex-direction:column;">
-        <input id="loginUser" placeholder="اسم المستخدم / Agent ID" />
-        <input id="loginPass" type="password" placeholder="كلمة المرور" />
-        <button onclick="login()">AUTHENTICATE // دخول</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px;">
-        <a class="btn-link secondary" href="https://discord.gg/hm4x5drWU" target="_blank" rel="noopener noreferrer">Discord</a>
-        <a class="btn-link secondary" href="https://www.tiktok.com/@fbi.hq1?_r=1&_t=ZS-9CQAADDoBW8" target="_blank" rel="noopener noreferrer">TikTok</a>
-      </div>
-      <div id="loginErr" class="err"></div>
+    <div style="display:flex;gap:6px;">
+      <button id="muteAlertBtn" class="secondary" style="padding:3px 9px;font-size:11px;" onclick="toggleMuteSiren()">MUTE</button>
+      <button id="clearAlertBtn" class="secondary hidden" style="padding:3px 9px;font-size:11px;" onclick="clearAlert()">CLEAR</button>
     </div>
   </div>
 
-  <div id="menuBackdrop" class="sidebar-backdrop" onclick="toggleMenu(false)"></div>
+  <div id="loginView" class="portal-shell hidden">
+    <div class="portal-hud-top">
+      <div class="hud-wing-left"></div>
+      <div class="hud-center-rail"></div>
+      <div class="hud-wing-right"></div>
+    </div>
+    <div class="watermark-fbi">FBI</div>
+
+    <main class="portal-main">
+      <div class="seal-wrap">
+        <svg viewBox="0 0 120 120" width="112" height="112" fill="none">
+          <circle cx="60" cy="60" r="54" stroke="#eab308" stroke-width="2.5" stroke-dasharray="3 2"/>
+          <circle cx="60" cy="60" r="42" fill="#172554" stroke="#eab308" stroke-width="2"/>
+          <path d="M60 28L82 37V58C82 74 72 85 60 92C48 85 38 74 38 58V37L60 28Z" fill="#0f172a" stroke="#eab308" stroke-width="1.8"/>
+          <rect x="53" y="42" width="14" height="22" fill="#f8fafc"/>
+          <rect x="58" y="42" width="4" height="22" fill="#dc2626"/>
+          <rect x="53" y="42" width="14" height="6" fill="#1d4ed8"/>
+          <text x="60" y="106" text-anchor="middle" fill="#facc15" font-size="7.5" font-weight="800" letter-spacing="1.2">FEDERAL BUREAU</text>
+        </svg>
+      </div>
+
+      <h1 class="brand-title">FBI <span class="cmd">COMMAND</span></h1>
+      <div class="brand-subtitle-row">NATIONAL CONTROL SYSTEM</div>
+
+      <div class="portal-card-frame">
+        <div class="portal-card">
+          <div class="lock-icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 5a3 3 0 0 1 6 0v3H9V7z"/></svg>
+          </div>
+          <h2 class="portal-heading">SECURE ACCESS PORTAL</h2>
+          <div class="portal-sub">Sign in to continue</div>
+
+          <div class="field-wrap">
+            <span class="field-icon">👤</span>
+            <input id="loginUser" class="portal-input" placeholder="Username" autocomplete="username" />
+          </div>
+          <div class="field-wrap">
+            <span class="field-icon">🔒</span>
+            <input id="loginPass" class="portal-input" type="password" placeholder="Password" autocomplete="current-password" />
+            <button type="button" class="eye-btn" onclick="togglePassVisibility()" title="Show/Hide Password">👁</button>
+          </div>
+          <button class="signin-btn" onclick="login()">↪ Sign In</button>
+          <div id="loginErr" style="color:#f87171;font-size:12px;text-align:center;margin-top:8px;"></div>
+
+          <div class="divider-label">FBI COMMAND</div>
+          <div class="socials-row">
+            <a class="social-pill" href="https://discord.com" target="_blank" rel="noopener">💬 Discord</a>
+            <a class="social-pill" href="https://tiktok.com" target="_blank" rel="noopener">♪ TikTok</a>
+            <a class="social-pill" href="https://youtube.com" target="_blank" rel="noopener">▶ YouTube</a>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <footer class="portal-footer">
+      <div>FBI COMMAND <span class="footer-dot-red">•</span> NATIONAL CONTROL SYSTEM</div>
+      <div>LOYALTY <span class="footer-dot-red">•</span> DISCIPLINE <span class="footer-dot-red">•</span> JUSTICE</div>
+      <div class="status-online">SYSTEM ONLINE</div>
+    </footer>
+  </div>
 
   <div id="appView" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="menu-btn" onclick="toggleMenu()">≡</button>
+        <button class="mobile-menu-btn" onclick="toggleSidebar()">≡</button>
         <span>FBI COMMAND</span>
-        <span class="online-pill"><i></i> ONLINE</span>
+        <span class="tag st-ok">ONLINE</span>
       </div>
       <div class="topbar-right">
-        <b id="topUserName">Agent</b>
+        <button class="secondary" style="padding:5px 10px;" onclick="openTab('notifications')">ALERTS <span id="notifCount" class="notif-badge">0</span></button>
+        <span id="topUserName">Agent</span>
         <span class="tag" id="topUserRank">RANK</span>
-        <button class="secondary" style="padding:5px 10px;" onclick="logout()">⎋</button>
+        <button class="secondary" style="padding:5px 10px;" onclick="logout()">EXIT</button>
       </div>
     </header>
 
-    <main class="content">
-      <section id="tab-dash">
-        <div class="kpi-grid">
-          <div class="kpi-card"><div style="color:var(--muted);font-size:12px;">Active Agents</div><div class="val" id="kpiAgents">0</div></div>
-          <div class="kpi-card"><div style="color:var(--muted);font-size:12px;">MDT Records</div><div class="val" id="kpiMdt">0</div></div>
-          <div class="kpi-card"><div style="color:var(--muted);font-size:12px;">Investigations</div><div class="val" id="kpiInv">0</div></div>
-          <div class="kpi-card"><div style="color:var(--muted);font-size:12px;">Evidence Items</div><div class="val" id="kpiEv">0</div></div>
-          <div class="kpi-card"><div style="color:var(--muted);font-size:12px;">GPS Trackers</div><div class="val" id="kpiGps">0</div></div>
-        </div>
-        <div class="panel">
-          <div class="panel-head"><span>بث طوارئ فوري</span></div>
-          <div class="grid-form">
-            <input id="emSector" placeholder="القطاع" />
-            <input id="emMsg" placeholder="نص البلاغ الطارئ" />
-            <button class="danger" onclick="sendEmergency()">بث</button>
+    <div class="layout">
+      <aside class="sidebar" id="sidebar"></aside>
+      <main class="content">
+        <section id="tab-command_center">
+          <div class="kpi-grid">
+            <div class="kpi"><div class="lbl">Active Agents</div><div class="val" id="kpiAgents">0</div></div>
+            <div class="kpi"><div class="lbl">MDT Records</div><div class="val" id="kpiMdt">0</div></div>
+            <div class="kpi"><div class="lbl">Reports Archive</div><div class="val" id="kpiReports">0</div></div>
+            <div class="kpi"><div class="lbl">Open Cases</div><div class="val" id="kpiCases">0</div></div>
+            <div class="kpi"><div class="lbl">Tracked Units</div><div class="val" id="kpiUnits">0</div></div>
+            <div class="kpi"><div class="lbl">Pending Requests</div><div class="val" id="kpiRequests">0</div></div>
           </div>
-        </div>
-      </section>
-
-      <section id="tab-mdt" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>MDT — Mobile Data Terminal</span><span class="tag st-alert">DISPATCH</span></div>
-          <div class="grid-form">
-            <input id="mdtPlate" placeholder="اللوحة / الهوية" />
-            <input id="mdtName" placeholder="اسم الشخص" />
-            <select id="mdtWarrant"><option value="CLEAR">CLEAR</option><option value="WANTED">WANTED</option><option value="BOLO">BOLO</option></select>
-            <input id="mdtNotes" placeholder="ملاحظات" />
-            <button onclick="addMdt()">+ حفظ استعلام</button>
-          </div>
-          <table><thead><tr><th>اللوحة/الهوية</th><th>الاسم</th><th>الحالة</th><th>ملاحظات</th><th>بواسطة</th></tr></thead><tbody id="mdtTable"></tbody></table>
-        </div>
-      </section>
-
-      <section id="tab-investigations" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>سجلات التحقيق</span><span class="tag st-alert">DOSSIERS</span></div>
-          <div class="grid-form">
-            <input id="invCode" placeholder="رمز التحقيق (INV-01)" />
-            <input id="invTitle" placeholder="عنوان الملف" />
-            <input id="invSuspect" placeholder="المشتبه به" />
-            <input id="invLead" placeholder="المحقق المسؤول" />
-            <button onclick="addInv()">+ فتح سجل</button>
-          </div>
-          <table><thead><tr><th>الكود</th><th>العنوان</th><th>المشتبه به</th><th>المحقق</th><th>الحالة</th></tr></thead><tbody id="invTable"></tbody></table>
-        </div>
-      </section>
-
-      <section id="tab-evidence" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>خزنة الأدلة (Evidence Vault)</span><span class="tag">CHAIN OF CUSTODY</span></div>
-          <div class="grid-form">
-            <input id="evTag" placeholder="رقم الحرز (EV-90)" />
-            <input id="evItem" placeholder="وصف الدليل" />
-            <input id="evCase" placeholder="رقم القضية" />
-            <input id="evCustody" placeholder="سلسلة الحيازة" />
-            <button onclick="addEvidence()">+ إيداع دليل</button>
-          </div>
-          <table><thead><tr><th>الحرز</th><th>الدليل</th><th>القضية</th><th>الحيازة</th><th>الحالة</th></tr></thead><tbody id="evTable"></tbody></table>
-        </div>
-      </section>
-
-      <section id="tab-tracker" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>جهاز تتبع بالموقع (GPS Tracker)</span><span class="tag st-alert">LIVE LOCK</span></div>
-          <div class="grid-form">
-            <input id="gpsCode" placeholder="كود الجهاز (GPS-12)" />
-            <input id="gpsLabel" placeholder="الهدف / المركبة" />
-            <input id="gpsSector" placeholder="القطاع" />
-            <input id="gpsCoords" placeholder="الإحداثيات (X, Y)" />
-            <button onclick="addGps()">+ قفل تتبع</button>
-          </div>
-          <table><thead><tr><th>الكود</th><th>الهدف</th><th>القطاع</th><th>الإحداثيات</th><th>الحالة</th></tr></thead><tbody id="gpsTable"></tbody></table>
-        </div>
-      </section>
-
-      <section id="tab-agent_radar" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>رادار جميع الـ Agents المباشرين</span><span class="tag st-ok">SWEEP ACTIVE</span></div>
-          <div class="radar-grid">
-            <canvas id="agentRadarCanvas" width="310" height="310"></canvas>
-            <div>
-              <div class="grid-form">
-                <input id="mySectorInput" placeholder="تحديث قطاعي الحالي (مثال: DOWNTOWN)" />
-                <input id="myCoordsInput" placeholder="إحداثياتي (مثال: 112, -840)" />
-                <button onclick="updateMyLocation()">تحديث موقعي</button>
-                <button class="secondary" id="radarHideFreqBtn" onclick="toggleMyFreqVisibility()">إخفاء/إظهار موجتي</button>
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><span>EMERGENCY BROADCAST (10-MIN SIREN)</span></div>
+              <div class="form-row">
+                <input id="emSector" placeholder="Sector (e.g. DOWNTOWN)" />
+                <input id="emMsg" placeholder="Emergency dispatch message" />
+                <button class="danger" onclick="sendEmergency()">BROADCAST</button>
               </div>
-              <table><thead><tr><th>العميل</th><th>الرتبة</th><th>الموجة</th><th>القطاع</th><th>الإحداثيات</th></tr></thead><tbody id="agentRadarTable"></tbody></table>
+              <div class="panel-head" style="margin-top:12px;"><span>RECENT ACTIVITY LOGS</span></div>
+              <table><thead><tr><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="cmdLogsTable"></tbody></table>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>LIVE UNITS SNAPSHOT</span></div>
+              <table><thead><tr><th>Callsign</th><th>Status</th><th>Sector</th></tr></thead><tbody id="cmdUnitsTable"></tbody></table>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="tab-reports" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>قسم التقارير</span></div>
-          <div class="grid-form">
-            <input id="repCode" placeholder="رمز التقرير" />
-            <input id="repType" placeholder="النوع" />
-            <input id="repSummary" placeholder="الملخص" />
-            <button onclick="addReport()">+ رفع</button>
+        <section id="tab-mdt" class="hidden">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><span>MDT — RECORDS & WARRANTS</span></div>
+              <div class="form-row">
+                <input id="mdtPlate" placeholder="Plate / Citizen ID" />
+                <input id="mdtName" placeholder="Subject Name" />
+                <select id="mdtWarrant"><option value="CLEAR">CLEAR</option><option value="WANTED">WANTED</option><option value="BOLO">BOLO</option></select>
+                <input id="mdtNotes" placeholder="Notes" />
+                <button onclick="addMdt()">Save Record</button>
+              </div>
+              <table><thead><tr><th>ID/Plate</th><th>Subject</th><th>Status</th><th>Notes</th><th>By</th></tr></thead><tbody id="mdtTable"></tbody></table>
+            </div>
+            <div class="panel">
+              <div class="panel-head"><span>SUBMIT REPORT (AUTO IMAGE + ROUTING)</span></div>
+              <div class="form-row" style="flex-direction:column;">
+                <select id="repType">
+                  <option value="FIELD">FIELD -> Field Room</option>
+                  <option value="INVESTIGATION">INVESTIGATION -> Investigators Room</option>
+                  <option value="LEADER">LEADER -> Leadership Room</option>
+                </select>
+                <input id="repCode" placeholder="Report Code (e.g. REP-204)" />
+                <input id="repTitle" placeholder="Report Title" />
+                <textarea id="repSummary" rows="3" placeholder="Report narrative & findings"></textarea>
+                <button onclick="submitReportWithImage()">Generate Image & Dispatch</button>
+              </div>
+              <canvas id="reportCanvas" width="900" height="460" class="hidden"></canvas>
+              <div id="repPreviewWrap" class="hidden">
+                <div style="font-size:11px;color:var(--muted);">Generated Report Preview:</div>
+                <img id="repPreviewImg" style="width:100%;border-radius:8px;border:1px solid #2b3242;margin-top:6px;" />
+              </div>
+            </div>
           </div>
-          <table><thead><tr><th>الكود</th><th>النوع</th><th>الملخص</th><th>الحالة</th></tr></thead><tbody id="repTable"></tbody></table>
-        </div>
-      </section>
+        </section>
 
-      <section id="tab-hr_citizens" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>قسم HR للمواطنين</span></div>
-          <div class="grid-form">
-            <input id="hrName" placeholder="اسم المواطن" />
-            <input id="hrId" placeholder="رقم الهوية" />
-            <input id="hrNotes" placeholder="ملاحظات" />
-            <button onclick="addHr()">+ إضافة</button>
+        <section id="tab-reports" class="hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <span>REPORT ARCHIVE & PRIVATE ROOMS</span>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button class="secondary" onclick="loadReportsRoom('all')">All Allowed</button>
+                <button class="secondary" onclick="loadReportsRoom('leadership_room')">Leadership Room</button>
+                <button class="secondary" onclick="loadReportsRoom('investigators_room')">Investigators Room</button>
+                <button class="secondary" onclick="loadReportsRoom('field_room')">Field Room</button>
+              </div>
+            </div>
+            <div id="reportsFeed"></div>
           </div>
-          <table><thead><tr><th>الاسم</th><th>الهوية</th><th>ملاحظات</th><th>الحالة</th></tr></thead><tbody id="hrTable"></tbody></table>
-        </div>
-      </section>
+        </section>
 
-      <section id="tab-ministry" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span id="minTitle">الوزارة</span></div>
-          <div class="grid-form">
-            <input id="minRef" placeholder="المرجع" />
-            <input id="minSubject" placeholder="الموضوع" />
-            <input id="minDirective" placeholder="التوجيه" />
-            <button onclick="addMinistry()">+ إضافة</button>
+        <section id="tab-tracker" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>UNIT TRACKER — INTERACTIVE MAP</span><span class="tag st-ok">LIVE</span></div>
+            <div class="form-row">
+              <input id="unitCallsign" placeholder="Callsign (e.g. UNIT-105)" />
+              <select id="unitType"><option value="PATROL">PATROL</option><option value="TACTICAL">TACTICAL</option><option value="INTEL">INTEL</option><option value="AVIATION">AVIATION</option></select>
+              <select id="unitStatus"><option value="MOVING">MOVING</option><option value="STATIONARY">STATIONARY</option><option value="RESPONDING">RESPONDING</option><option value="OFFLINE">OFFLINE</option></select>
+              <input id="unitSector" placeholder="Sector" />
+              <input id="unitSpeed" type="number" placeholder="Speed" />
+              <button onclick="upsertUnit()">Upsert Unit</button>
+            </div>
+            <div class="grid-2">
+              <div class="map-canvas-wrap"><canvas id="unitMapCanvas" width="760" height="330" onclick="handleMapClick(event)"></canvas></div>
+              <table><thead><tr><th>Unit</th><th>Status</th><th>Sector</th><th>Speed</th><th>Action</th></tr></thead><tbody id="unitsTable"></tbody></table>
+            </div>
           </div>
-          <table><thead><tr><th>المرجع</th><th>الموضوع</th><th>التوجيه</th><th>بواسطة</th></tr></thead><tbody id="minTable"></tbody></table>
-        </div>
-      </section>
+        </section>
 
-      <section id="tab-users" class="hidden">
-        <div class="panel">
-          <div class="panel-head"><span>إدارة الأعضاء والرتب</span></div>
-          <div class="grid-form">
-            <input id="newUser" placeholder="اسم المستخدم" />
-            <input id="newPass" type="password" placeholder="كلمة المرور" />
-            <select id="newRank"></select>
-            <button onclick="addUser()">+ إنشاء</button>
+        <section id="tab-cases" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>CASE MANAGEMENT</span></div>
+            <div class="form-row">
+              <input id="caseCode" placeholder="Case Code" />
+              <input id="caseTitle" placeholder="Title" />
+              <input id="caseSuspect" placeholder="Suspect" />
+              <select id="casePriority"><option value="HIGH">HIGH</option><option value="CRITICAL">CRITICAL</option><option value="NORMAL">NORMAL</option></select>
+              <button onclick="addCase()">Open Case</button>
+            </div>
+            <table><thead><tr><th>Code</th><th>Title</th><th>Suspect</th><th>Priority</th><th>Status</th><th>Update</th></tr></thead><tbody id="casesTable"></tbody></table>
           </div>
-          <table><thead><tr><th>المستخدم</th><th>الرتبة</th><th>الموجة</th><th>القطاع</th><th>تغيير الرتبة</th></tr></thead><tbody id="usersTable"></tbody></table>
-        </div>
-      </section>
-    </main>
+        </section>
+
+        <section id="tab-requests" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>REQUESTS SYSTEM</span></div>
+            <div class="form-row">
+              <input id="reqCode" placeholder="REQ-01" />
+              <select id="reqType"><option value="PROMOTION">PROMOTION</option><option value="TRANSFER">TRANSFER</option><option value="WARRANT">WARRANT</option><option value="LEAVE">LEAVE</option></select>
+              <input id="reqDetails" placeholder="Request details" />
+              <button onclick="addRequest()">Submit Request</button>
+            </div>
+            <table><thead><tr><th>Code</th><th>Type</th><th>By</th><th>Details</th><th>Status</th><th>Review</th></tr></thead><tbody id="requestsTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-notifications" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>NOTIFICATIONS</span><button class="secondary" onclick="markAllRead()">Mark All Read</button></div>
+            <table><thead><tr><th>Title</th><th>Message</th><th>Status</th><th>Open</th></tr></thead><tbody id="notifTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-members" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>MEMBER MANAGEMENT</span></div>
+            <div class="form-row">
+              <input id="newUser" placeholder="Username" />
+              <input id="newPass" type="password" placeholder="Password" />
+              <input id="newFullName" placeholder="Full Name" />
+              <select id="newRank"></select>
+              <button onclick="addUser()">Create Agent</button>
+            </div>
+            <table><thead><tr><th>Agent</th><th>Rank</th><th>Radio</th><th>Sector</th><th>Change Rank</th></tr></thead><tbody id="usersTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-permissions" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>PERMISSIONS MATRIX (SERVER ENFORCED)</span><button onclick="savePermissions()">Save Permissions</button></div>
+            <div id="permsEditor"></div>
+          </div>
+        </section>
+
+        <section id="tab-logs" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>ACTIVITY AUDIT LOGS</span></div>
+            <table><thead><tr><th>Time</th><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="logsTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-agent_radar" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>AGENT RADAR</span><button class="secondary" onclick="toggleMyFreqVisibility()">Toggle My Freq</button></div>
+            <div class="form-row">
+              <input id="mySectorInput" placeholder="Current Sector" />
+              <input id="myCoordsInput" placeholder="Coords" />
+              <button onclick="updateMyLocation()">Update Location</button>
+            </div>
+            <table><thead><tr><th>Agent</th><th>Rank</th><th>Freq</th><th>Sector</th><th>Coords</th></tr></thead><tbody id="agentRadarTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-evidence" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span>EVIDENCE VAULT</span></div>
+            <div class="form-row">
+              <input id="evTag" placeholder="Tag (EV-01)" />
+              <input id="evItem" placeholder="Item" />
+              <input id="evCase" placeholder="Case Ref" />
+              <input id="evCustody" placeholder="Custody Chain" />
+              <button onclick="addEvidence()">Deposit</button>
+            </div>
+            <table><thead><tr><th>Tag</th><th>Item</th><th>Case</th><th>Custody</th><th>Status</th></tr></thead><tbody id="evTable"></tbody></table>
+          </div>
+        </section>
+
+        <section id="tab-ministry" class="hidden">
+          <div class="panel">
+            <div class="panel-head"><span id="minTitle">SECTOR</span></div>
+            <div class="form-row">
+              <input id="minRef" placeholder="Ref" />
+              <input id="minSubject" placeholder="Subject" />
+              <input id="minDirective" placeholder="Directive" />
+              <button onclick="addMinistry()">Add Record</button>
+            </div>
+            <table><thead><tr><th>Ref</th><th>Subject</th><th>Directive</th><th>By</th></tr></thead><tbody id="minTable"></tbody></table>
+          </div>
+        </section>
+      </main>
+    </div>
   </div>
 
-  <aside class="sidebar" id="drawerSidebar">
-    <div style="text-align:center;padding-bottom:10px;border-bottom:1px solid var(--border);"><b>FBI COMMAND</b></div>
-    <div id="menuTree"></div>
-  </aside>
+  <div id="reportModal" class="modal-backdrop hidden" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="modal-box">
+      <div class="panel-head"><span id="modalRepTitle">REPORT</span><button class="secondary" onclick="reportModal.classList.add('hidden')">CLOSE</button></div>
+      <div id="modalRepMeta" style="font-size:12px;color:var(--muted);margin-bottom:8px;"></div>
+      <p id="modalRepSummary" style="white-space:pre-wrap;line-height:1.5;"></p>
+      <img id="modalRepImg" style="width:100%;border-radius:8px;border:1px solid #2b3242;" />
+    </div>
+  </div>
 
-  <div id="dutyWidget" class="duty-widget hidden right-side">
+  <div id="dutyWidget" class="duty-widget hidden">
     <div class="duty-head">
       <span>AGENTS & RADIO</span>
-      <div style="display:flex;gap:4px;">
-        <button class="secondary" id="widgetHideFreqBtn" style="padding:2px 6px;font-size:10px;" onclick="toggleMyFreqVisibility()">موجتي</button>
-        <button class="secondary" style="padding:2px 6px;font-size:10px;" onclick="dutyWidget.classList.toggle('right-side')">⇄</button>
-      </div>
+      <button class="secondary" style="padding:2px 6px;font-size:10px;" onclick="toggleMyFreqVisibility()">FREQ</button>
     </div>
     <div class="duty-body">
-      <div style="display:flex;gap:5px;margin-bottom:8px;">
+      <div style="display:flex;gap:5px;margin-bottom:7px;">
         <span class="freq-tag" id="myFreqPill">1.0</span>
-        <select id="quickFreq" style="flex:1;padding:4px;" onchange="quickSetFreq(this.value)"></select>
+        <select id="quickFreq" style="flex:1;padding:3px;" onchange="quickSetFreq(this.value)"></select>
       </div>
       <div id="dutyList"></div>
     </div>
@@ -437,86 +703,84 @@ const HTML_PAGE = `<!DOCTYPE html>
 
   <script>
     const ALL_RANKS = ${JSON.stringify(ALL_RANKS)};
-    const SECTOR_RANKS = ${JSON.stringify(SECTOR_RANKS)};
-    let me = null, currentTab = "dash", currentMinistry = "lspd", agentsList = [], sweep = 0;
+    let me = null, permissions = {}, unitsData = [], agentsList = [], currentMinistry = "lspd", currentRoom = "all";
+    let sirenTimer = null, sirenInterval = null, audioCtx = null, sirenMuted = false, activeAlertId = null;
 
-    const MENU = [
-      { title: "العمليات الأساسية", items: [
-        ["dash", "الرئيسية", null],
-        ["mdt", "MDT", "mdt"],
-        ["investigations", "سجلات التحقيق", "investigations"],
-        ["evidence", "الأدلة", "evidence"],
-        ["tracker", "جهاز تتبع بالموقع", "tracker"],
-        ["agent_radar", "رادار جميع الـ Agents", "agent_radar"]
-      ]},
-      { title: "الأقسام", items: [
-        ["reports", "قسم التقارير", "reports"],
-        ["hr_citizens", "قسم HR للمواطنين", "hr_citizens"]
-      ]},
-      { title: "الوزارات والقطاعات", items: [
+    const NAV = [
+      ["CORE", [
+        ["command_center", "Command Center", "command_center"],
+        ["mdt", "MDT System", "mdt"],
+        ["reports", "Report Rooms & Archive", "reports"],
+        ["tracker", "Unit Tracker Map", "tracker"],
+        ["cases", "Case Management", "cases"],
+        ["evidence", "Evidence Vault", "evidence"],
+        ["agent_radar", "Agent Radar", "agent_radar"]
+      ]],
+      ["OPERATIONS", [
+        ["requests", "Requests System", "requests"],
+        ["notifications", "Notifications", null],
+        ["logs", "Activity Logs", "logs"]
+      ]],
+      ["SECTORS", [
         ["min:lspd", "LSPD", "lspd"],
         ["min:swat", "SWAT", "swat"],
         ["min:cia", "CIA", "cia"],
-        ["min:jd", "JD العدل", "jd"],
+        ["min:jd", "JD Justice", "jd"],
         ["min:esm", "ESM", "esm"]
-      ]},
-      { title: "الإدارة", items: [["users", "الأعضاء والرتب", null]] }
+      ]],
+      ["ADMIN", [
+        ["members", "Member Management", "members"],
+        ["permissions", "Permissions System", "permissions"]
+      ]]
     ];
 
     function canAccess(sec) {
       if (!sec || !me) return true;
       if (me.rank === "OWNER") return true;
-      return (SECTOR_RANKS[sec] || []).includes(me.rank);
+      return (permissions[sec] || []).includes(me.rank);
     }
 
-    function renderMenu() {
-      menuTree.innerHTML = MENU.map(g => \`
-        <div class="cat-title">\${g.title}</div>
-        \${g.items.map(([key, label, sec]) => {
-          const ok = key === "users" ? ["OWNER","FBI_DIRECTOR","DEPUTY_DIRECTOR"].includes(me.rank) : canAccess(sec);
-          return \`<button class="nav-item \${ok?'':'locked'}" onclick="\${ok?\`selectMenu('\${key}')\`:'alert(\\'رتبتك لا تملك صلاحية هذا القسم\\')'}"><span>\${label}</span><span>\${ok?'›':'🔒'}</span></button>\`;
+    function renderNav() {
+      sidebar.innerHTML = NAV.map(([cat, items]) => \`
+        <div class="nav-cat">\${cat}</div>
+        \${items.map(([key, label, sec]) => {
+          const ok = canAccess(sec);
+          return \`<button class="nav-btn \${ok?'':'locked'}" onclick="\${ok?\`selectNav('\${key}')\`:'alert(\\'Access Denied\\')'}"><span>\${label}</span><span>\${ok?'›':'🔒'}</span></button>\`;
         }).join("")}
       \`).join("");
     }
 
-    function toggleMenu(force) {
-      const open = typeof force === "boolean" ? force : !drawerSidebar.classList.contains("open");
-      drawerSidebar.classList.toggle("open", open); menuBackdrop.classList.toggle("open", open);
-    }
-    function selectMenu(key) { toggleMenu(false); if (key.startsWith("min:")) { currentMinistry = key.split(":")[1]; openTab("ministry"); } else openTab(key); }
+    function toggleSidebar() { sidebar.classList.toggle("open"); }
+    function selectNav(key) { sidebar.classList.remove("open"); if (key.startsWith("min:")) { currentMinistry = key.split(":")[1]; openTab("ministry"); } else openTab(key); }
+    function togglePassVisibility() { loginPass.type = loginPass.type === "password" ? "text" : "password"; }
 
     function openTab(tab) {
-      currentTab = tab;
       document.querySelectorAll("main section").forEach(s => s.classList.add("hidden"));
-      document.getElementById("tab-" + tab).classList.remove("hidden");
+      document.getElementById("tab-" + tab)?.classList.remove("hidden");
+      if (tab === "command_center") loadCommandCenter();
       if (tab === "mdt") loadMdt();
-      if (tab === "investigations") loadInv();
-      if (tab === "evidence") loadEvidence();
-      if (tab === "tracker") loadGps();
+      if (tab === "reports") loadReportsRoom(currentRoom);
+      if (tab === "tracker") loadUnits();
+      if (tab === "cases") loadCases();
+      if (tab === "requests") loadRequests();
+      if (tab === "notifications") loadNotifications();
+      if (tab === "members") loadUsers();
+      if (tab === "permissions") renderPermissionsEditor();
+      if (tab === "logs") loadLogs();
       if (tab === "agent_radar") loadAgentsRadar();
-      if (tab === "reports") loadReports();
-      if (tab === "hr_citizens") loadHr();
+      if (tab === "evidence") loadEvidence();
       if (tab === "ministry") loadMinistry();
-      if (tab === "users") loadUsers();
     }
 
     async function api(url, method="GET", body=null) {
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
       let data = {}; try { data = await res.json(); } catch {}
-      return { ok: res.ok, data };
+      return { ok: res.ok, status: res.status, data };
     }
 
-    function syncFreqVisibilityButtons() {
-      const hiddenFlag = Boolean(me && me.hide_freq);
-      myFreqPill.innerText = hiddenFlag ? "HIDDEN" : (me?.radio_freq || "1.0");
-      widgetHideFreqBtn.innerText = hiddenFlag ? "إظهار" : "إخفاء";
-      if (radarHideFreqBtn) radarHideFreqBtn.innerText = hiddenFlag ? "إظهار موجتي" : "إخفاء موجتي";
-    }
-
-    function fillFreqs(cur) {
-      const opts = []; for (let i=10;i<=55;i++) { const f=(i/10).toFixed(1); opts.push(\`<option value="\${f}" \${f===cur?'selected':''}>\${f} MHz</option>\`); }
-      quickFreq.innerHTML = opts.join("");
-      syncFreqVisibilityButtons();
+    function syncFreqUI() {
+      const h = Boolean(me && me.hide_freq);
+      myFreqPill.innerText = h ? "HIDDEN" : (me?.radio_freq || "1.0");
     }
 
     async function boot() {
@@ -525,86 +789,234 @@ const HTML_PAGE = `<!DOCTYPE html>
       me = m.data; loginView.classList.add("hidden"); appView.classList.remove("hidden"); dutyWidget.classList.remove("hidden");
       topUserName.innerText = me.full_name || me.username; topUserRank.innerText = me.rank;
       newRank.innerHTML = ALL_RANKS.map(r => \`<option value="\${r}">\${r}</option>\`).join("");
-      fillFreqs(me.radio_freq || "1.0"); renderMenu();
-      await Promise.all([loadStats(), loadAgentsRadar(), pollAlert()]);
-      setInterval(() => { loadAgentsRadar(); pollAlert(); }, 8000);
+      const opts = []; for (let i=10;i<=55;i++) { const f=(i/10).toFixed(1); opts.push(\`<option value="\${f}" \${f===me.radio_freq?'selected':''}>\${f} MHz</option>\`); }
+      quickFreq.innerHTML = opts.join(""); syncFreqUI();
+      const p = await api("/api/permissions"); if (p.ok) permissions = p.data;
+      renderNav();
+      await Promise.all([loadCommandCenter(), loadAgentsRadar(), pollAlert(), loadNotifications()]);
+      setInterval(() => { loadAgentsRadar(); pollAlert(); loadNotifications(); if (document.getElementById("tab-tracker") && !document.getElementById("tab-tracker").classList.contains("hidden")) loadUnits(); }, 5000);
     }
 
-    async function login() { const r = await api("/api/login","POST",{ username:loginUser.value.trim(), password:loginPass.value }); if (!r.ok) return loginErr.innerText = r.data.error || "فشل الدخول"; location.reload(); }
-    async function logout() { await api("/api/logout","POST"); location.reload(); }
+    async function login() { const r = await api("/api/login","POST",{ username:loginUser.value.trim(), password:loginPass.value }); if (!r.ok) return loginErr.innerText = r.data.error || "Login failed"; location.reload(); }
+    async function logout() { stopEmergencySiren(); await api("/api/logout","POST"); location.reload(); }
 
-    async function loadStats() {
-      const [mdt, inv, ev, gps] = await Promise.all([api("/api/mdt"), api("/api/investigations"), api("/api/evidence"), api("/api/gps")]);
-      kpiMdt.innerText = (mdt.data||[]).length; kpiInv.innerText = (inv.data||[]).length; kpiEv.innerText = (ev.data||[]).length; kpiGps.innerText = (gps.data||[]).length;
+    function startEmergencySiren(remainingMs) {
+      if (sirenMuted || sirenTimer) return;
+      try {
+        audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+        const playBeep = () => {
+          if (!audioCtx || sirenMuted) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(680, audioCtx.currentTime);
+          osc.frequency.linearRampToValueAtTime(980, audioCtx.currentTime + 0.35);
+          osc.frequency.linearRampToValueAtTime(680, audioCtx.currentTime + 0.7);
+          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
+          osc.connect(gain); gain.connect(audioCtx.destination);
+          osc.start(); osc.stop(audioCtx.currentTime + 0.75);
+        };
+        playBeep();
+        sirenInterval = setInterval(playBeep, 900);
+        sirenTimer = setTimeout(stopEmergencySiren, Math.max(1000, remainingMs));
+      } catch (e) {}
+    }
+
+    function stopEmergencySiren() {
+      if (sirenInterval) clearInterval(sirenInterval);
+      if (sirenTimer) clearTimeout(sirenTimer);
+      sirenInterval = null; sirenTimer = null;
+    }
+
+    function toggleMuteSiren() {
+      sirenMuted = !sirenMuted;
+      muteAlertBtn.innerText = sirenMuted ? "UNMUTE" : "MUTE";
+      if (sirenMuted) stopEmergencySiren();
+      else pollAlert();
+    }
+
+    async function pollAlert() {
+      const r = await api("/api/alert");
+      const a = r.ok && r.data && r.data.active ? r.data : null;
+      emergencyBar.classList.toggle("hidden", !a);
+      if (a) {
+        if (activeAlertId !== a.id) { activeAlertId = a.id; sirenMuted = false; muteAlertBtn.innerText = "MUTE"; }
+        const remainMs = (new Date(a.created_at).getTime() + 10 * 60 * 1000) - Date.now();
+        if (remainMs > 0) {
+          const mins = Math.floor(remainMs / 60000);
+          const secs = Math.floor((remainMs % 60000) / 1000);
+          alertSectorTag.innerText = a.sector;
+          alertText.innerText = \`\${a.message} (\${mins}:\${String(secs).padStart(2, "0")})\`;
+          clearAlertBtn.classList.toggle("hidden", !["OWNER","FBI_DIRECTOR","DEPUTY_DIRECTOR"].includes(me.rank));
+          startEmergencySiren(remainMs);
+        } else {
+          stopEmergencySiren(); emergencyBar.classList.add("hidden");
+        }
+      } else {
+        activeAlertId = null; stopEmergencySiren();
+      }
+    }
+
+    async function sendEmergency() { await api("/api/alert","POST",{ sector:emSector.value||"HQ", message:emMsg.value||"EMERGENCY ALERT" }); sirenMuted = false; pollAlert(); loadNotifications(); }
+    async function clearAlert() { await api("/api/alert/clear","POST"); activeAlertId = null; stopEmergencySiren(); pollAlert(); }
+
+    async function loadCommandCenter() {
+      const r = await api("/api/command-summary"); if (!r.ok) return;
+      const d = r.data;
+      kpiAgents.innerText = d.active_agents; kpiMdt.innerText = d.mdt_count; kpiReports.innerText = d.reports_count;
+      kpiCases.innerText = d.open_cases; kpiUnits.innerText = d.units_count; kpiRequests.innerText = d.pending_requests;
+      cmdLogsTable.innerHTML = (d.logs||[]).map(x=>\`<tr><td>\${x.actor}</td><td><span class="tag">\${x.action}</span></td><td>\${x.details||''}</td></tr>\`).join("");
+      cmdUnitsTable.innerHTML = (d.units||[]).map(u=>\`<tr><td><b>\${u.callsign}</b></td><td><span class="tag \${u.status==='RESPONDING'?'st-alert':'st-ok'}">\${u.status}</span></td><td>\${u.sector}</td></tr>\`).join("");
     }
 
     async function loadMdt() { const r = await api("/api/mdt"); mdtTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.plate_or_id}</b></td><td>\${x.subject_name}</td><td><span class="tag \${x.warrant_status==='WANTED'?'st-alert':'st-ok'}">\${x.warrant_status}</span></td><td>\${x.bolo_notes}</td><td>\${x.created_by}</td></tr>\`).join(""); }
-    async function addMdt() { await api("/api/mdt","POST",{ plate_or_id:mdtPlate.value, subject_name:mdtName.value, warrant_status:mdtWarrant.value, bolo_notes:mdtNotes.value }); loadMdt(); loadStats(); }
+    async function addMdt() { await api("/api/mdt","POST",{ plate_or_id:mdtPlate.value, subject_name:mdtName.value, warrant_status:mdtWarrant.value, bolo_notes:mdtNotes.value }); loadMdt(); loadCommandCenter(); }
 
-    async function loadInv() { const r = await api("/api/investigations"); invTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.case_code}</b></td><td>\${x.title}</td><td>\${x.suspect}</td><td>\${x.lead_investigator}</td><td><span class="tag st-alert">\${x.status}</span></td></tr>\`).join(""); }
-    async function addInv() { await api("/api/investigations","POST",{ case_code:invCode.value, title:invTitle.value, suspect:invSuspect.value, lead_investigator:invLead.value }); loadInv(); loadStats(); }
-
-    async function loadEvidence() { const r = await api("/api/evidence"); evTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.tag_code}</b></td><td>\${x.item_name}</td><td>\${x.case_ref}</td><td>\${x.custody_chain}</td><td><span class="tag st-ok">\${x.status}</span></td></tr>\`).join(""); }
-    async function addEvidence() { await api("/api/evidence","POST",{ tag_code:evTag.value, item_name:evItem.value, case_ref:evCase.value, custody_chain:evCustody.value }); loadEvidence(); loadStats(); }
-
-    async function loadGps() { const r = await api("/api/gps"); gpsTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.tracker_code}</b></td><td>\${x.target_label}</td><td>\${x.sector}</td><td>\${x.coords}</td><td><span class="tag st-alert">\${x.status}</span></td></tr>\`).join(""); }
-    async function addGps() { await api("/api/gps","POST",{ tracker_code:gpsCode.value, target_label:gpsLabel.value, sector:gpsSector.value, coords:gpsCoords.value }); loadGps(); loadStats(); }
-
-    async function loadAgentsRadar() {
-      const r = await api("/api/agents-radar"); agentsList = r.ok ? r.data : [];
-      kpiAgents.innerText = agentsList.length;
-      dutyList.innerHTML = agentsList.map(u=>\`<div class="duty-row"><div><b>\${u.full_name||u.username}</b><br><small style="color:var(--muted);">\${u.current_sector||'HQ'}</small></div><span class="freq-tag">\${u.radio_freq}</span></div>\`).join("");
-      agentRadarTable.innerHTML = agentsList.map(u=>\`<tr><td><b>\${u.full_name||u.username}</b></td><td><span class="tag">\${u.rank}</span></td><td><span class="freq-tag">\${u.radio_freq}</span></td><td>\${u.current_sector||'HQ'}</td><td>\${u.coords||'-'}</td></tr>\`).join("");
-    }
-    async function updateMyLocation() { await api("/api/my-location","POST",{ current_sector:mySectorInput.value, coords:myCoordsInput.value }); loadAgentsRadar(); }
-
-    async function toggleMyFreqVisibility() {
-      const nextHide = !Boolean(me && me.hide_freq);
-      const r = await api("/api/my-freq","POST",{ radio_freq: me?.radio_freq || "1.0", hide_freq: nextHide });
-      if (r.ok) {
-        me.hide_freq = nextHide;
-        syncFreqVisibilityButtons();
-        loadAgentsRadar();
+    function generateReportImage(code, type, title, summary, author) {
+      const c = reportCanvas, ctx = c.getContext("2d");
+      ctx.fillStyle = "#06070c"; ctx.fillRect(0,0,c.width,c.height);
+      ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 4; ctx.strokeRect(14,14,c.width-28,c.height-28);
+      ctx.fillStyle = "#dc2626"; ctx.fillRect(14,14,c.width-28,68);
+      ctx.fillStyle = "#ffffff"; ctx.font = "800 28px system-ui"; ctx.fillText("FBI COMMAND — OFFICIAL REPORT", 36, 58);
+      ctx.fillStyle = "#fca5a5"; ctx.font = "700 18px monospace"; ctx.fillText("TYPE: " + type + "  |  CODE: " + (code || "AUTO"), 36, 122);
+      ctx.fillStyle = "#f8fafc"; ctx.font = "700 24px system-ui"; ctx.fillText("TITLE: " + (title || "Untitled Report"), 36, 168);
+      ctx.fillStyle = "#cbd5e1"; ctx.font = "500 18px system-ui";
+      const words = (summary || "").split(" "); let line = "", y = 218;
+      for (const w of words) {
+        const test = line + w + " ";
+        if (ctx.measureText(test).width > c.width - 72) { ctx.fillText(line, 36, y); line = w + " "; y += 28; if (y > 370) break; }
+        else line = test;
       }
+      ctx.fillText(line, 36, y);
+      ctx.fillStyle = "#94a3b8"; ctx.font = "600 15px monospace";
+      ctx.fillText("FILED BY: " + author + "  |  " + new Date().toISOString(), 36, 424);
+      const dataUrl = c.toDataURL("image/png");
+      repPreviewWrap.classList.remove("hidden"); repPreviewImg.src = dataUrl;
+      return dataUrl;
     }
 
-    (function radarSweepLoop() {
-      const c = document.getElementById("agentRadarCanvas");
-      if (c) {
-        const ctx = c.getContext("2d"); ctx.clearRect(0,0,310,310); ctx.strokeStyle = "rgba(220,38,38,0.32)";
-        for (const rad of [48,98,146]) { ctx.beginPath(); ctx.arc(155,155,rad,0,Math.PI*2); ctx.stroke(); }
-        ctx.save(); ctx.translate(155,155); ctx.rotate(sweep); ctx.strokeStyle = "#f87171"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(148,0); ctx.stroke(); ctx.restore();
-        agentsList.forEach((u, i) => {
-          const ang = (i * 2.1) + 0.5, dist = 35 + ((i * 29) % 95);
-          const x = 155 + Math.cos(ang)*dist, y = 155 + Math.sin(ang)*dist;
-          ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(x,y,5,0,Math.PI*2); ctx.fill();
-          ctx.fillStyle = "#f1f5f9"; ctx.font = "10px system-ui"; ctx.fillText(u.username, x+7, y+3);
-        });
-        sweep = (sweep + 0.03) % (Math.PI*2);
+    async function submitReportWithImage() {
+      const type = repType.value, code = repCode.value || ("REP-" + Date.now().toString().slice(-4));
+      const title = repTitle.value || "MDT Dispatch Report", summary = repSummary.value || "";
+      const imgUrl = generateReportImage(code, type, title, summary, me.username);
+      const r = await api("/api/reports-v2","POST",{ report_code:code, report_type:type, title, summary, image_data_url:imgUrl });
+      if (!r.ok) return alert(r.data.error || "Failed to dispatch report");
+      alert("Report archived & routed to " + r.data.room_key);
+      loadCommandCenter();
+    }
+
+    async function loadReportsRoom(room) {
+      currentRoom = room;
+      const r = await api("/api/reports-v2?room=" + encodeURIComponent(room));
+      if (!r.ok) { reportsFeed.innerHTML = \`<div class="tag st-alert">ACCESS DENIED</div>\`; return; }
+      reportsFeed.innerHTML = (r.data||[]).map(x=>\`
+        <div class="report-card">
+          <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;">
+            <div><b>\${x.report_code}</b> — \${x.title} <span class="tag st-alert">\${x.report_type}</span> <span class="tag">\${x.room_key}</span></div>
+            <button class="secondary" style="padding:4px 10px;font-size:11px;" onclick="openReportModal(\${x.id})">Open Full Report</button>
+          </div>
+          <div style="font-size:11.5px;color:var(--muted);margin-top:4px;">By: \${x.created_by} | \${new Date(x.created_at).toLocaleString()}</div>
+          \${x.image_data_url ? \`<img src="\${x.image_data_url}" alt="Report Image" />\` : ""}
+        </div>
+      \`).join("") || "<div style='color:var(--muted)'>No reports in this room.</div>";
+    }
+
+    async function openReportModal(id) {
+      const r = await api("/api/reports-v2/" + id); if (!r.ok) return alert(r.data.error || "Access denied");
+      const x = r.data;
+      modalRepTitle.innerText = x.report_code + " — " + x.title;
+      modalRepMeta.innerText = \`Type: \${x.report_type} | Room: \${x.room_key} | Author: \${x.created_by}\`;
+      modalRepSummary.innerText = x.summary;
+      modalRepImg.src = x.image_data_url || "";
+      reportModal.classList.remove("hidden");
+    }
+
+    async function loadUnits() {
+      const r = await api("/api/units"); unitsData = r.ok ? r.data : [];
+      unitsTable.innerHTML = unitsData.map(u=>\`<tr><td><b>\${u.callsign}</b></td><td><span class="tag \${u.status==='RESPONDING'?'st-alert':'st-ok'}">\${u.status}</span></td><td>\${u.sector}</td><td>\${u.speed_mph}</td><td><button class="secondary" style="padding:3px 7px;font-size:10px;" onclick="cycleUnitStatus('\${u.callsign}','\${u.status}')">Cycle</button></td></tr>\`).join("");
+      drawUnitsMap();
+    }
+    function drawUnitsMap() {
+      const c = unitMapCanvas, ctx = c.getContext("2d");
+      ctx.fillStyle = "#06080d"; ctx.fillRect(0,0,c.width,c.height);
+      ctx.strokeStyle = "rgba(220,38,38,.18)"; ctx.lineWidth = 1;
+      for (let x=0;x<c.width;x+=60){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,c.height);ctx.stroke();}
+      for (let y=0;y<c.height;y+=55){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(c.width,y);ctx.stroke();}
+      unitsData.forEach(u => {
+        const px = (u.x_pct/100)*c.width, py = (u.y_pct/100)*c.height;
+        ctx.fillStyle = u.status === "RESPONDING" ? "#ef4444" : (u.status === "MOVING" ? "#f97316" : "#64748b");
+        ctx.beginPath(); ctx.arc(px,py,7,0,Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#f1f5f9"; ctx.font = "11px monospace"; ctx.fillText(\`\${u.callsign} [\${u.status}]\`, px+10, py+4);
+      });
+    }
+    async function handleMapClick(e) {
+      const callsign = unitCallsign.value.trim() || (unitsData[0]?.callsign); if (!callsign) return;
+      const rect = unitMapCanvas.getBoundingClientRect();
+      const x_pct = Math.max(4, Math.min(96, ((e.clientX - rect.left)/rect.width)*100));
+      const y_pct = Math.max(6, Math.min(94, ((e.clientY - rect.top)/rect.height)*100));
+      await api("/api/units","POST",{ callsign, unit_type:unitType.value, status:unitStatus.value, sector:unitSector.value||"LIVE-PIN", speed_mph:Number(unitSpeed.value||35), x_pct, y_pct });
+      loadUnits(); loadCommandCenter();
+    }
+    async function upsertUnit() { await api("/api/units","POST",{ callsign:unitCallsign.value, unit_type:unitType.value, status:unitStatus.value, sector:unitSector.value||"HQ", speed_mph:Number(unitSpeed.value||0), x_pct:50, y_pct:50 }); loadUnits(); }
+    async function cycleUnitStatus(callsign, cur) { const next = cur==="MOVING"?"RESPONDING":(cur==="RESPONDING"?"STATIONARY":"MOVING"); await api("/api/units","POST",{ callsign, status:next }); loadUnits(); }
+
+    async function loadCases() { const r = await api("/api/cases"); casesTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.case_code}</b></td><td>\${x.title}</td><td>\${x.suspect}</td><td><span class="tag st-alert">\${x.priority}</span></td><td>\${x.status}</td><td><select onchange="setCaseStatus(\${x.id},this.value)"><option \${x.status==='OPEN'?'selected':''}>OPEN</option><option \${x.status==='INVESTIGATING'?'selected':''}>INVESTIGATING</option><option \${x.status==='CLOSED'?'selected':''}>CLOSED</option></select></td></tr>\`).join(""); }
+    async function addCase() { await api("/api/cases","POST",{ case_code:caseCode.value, title:caseTitle.value, suspect:caseSuspect.value, priority:casePriority.value }); loadCases(); loadCommandCenter(); }
+    async function setCaseStatus(id, status) { await api("/api/cases/"+id,"PATCH",{ status }); loadCases(); }
+
+    async function loadRequests() { const r = await api("/api/requests"); requestsTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.req_code}</b></td><td>\${x.req_type}</td><td>\${x.created_by}</td><td>\${x.details}</td><td><span class="tag \${x.status==='APPROVED'?'st-ok':'st-alert'}">\${x.status}</span></td><td><button class="secondary" style="padding:2px 6px;font-size:10px;" onclick="reviewReq(\${x.id},'APPROVED')">Approve</button> <button class="danger" style="padding:2px 6px;font-size:10px;" onclick="reviewReq(\${x.id},'DENIED')">Deny</button></td></tr>\`).join(""); }
+    async function addRequest() { await api("/api/requests","POST",{ req_code:reqCode.value, req_type:reqType.value, details:reqDetails.value }); loadRequests(); loadCommandCenter(); }
+    async function reviewReq(id, status) { await api("/api/requests/"+id,"PATCH",{ status }); loadRequests(); loadCommandCenter(); }
+
+    async function loadNotifications() {
+      const r = await api("/api/notifications"); if (!r.ok) return;
+      const list = r.data || []; notifCount.innerText = list.filter(x=>!x.is_read).length;
+      if (document.getElementById("notifTable")) {
+        notifTable.innerHTML = list.map(x=>\`<tr><td><b>\${x.title}</b></td><td>\${x.body}</td><td><span class="tag \${x.is_read?'':'st-alert'}">\${x.is_read?'READ':'UNREAD'}</span></td><td><button class="secondary" style="padding:2px 7px;font-size:10px;" onclick="openTab('\${x.link_tab||'command_center'}')">Open</button></td></tr>\`).join("");
       }
-      requestAnimationFrame(radarSweepLoop);
-    })();
-
-    async function loadReports() { const r = await api("/api/reports"); repTable.innerHTML = (r.data||[]).map(x=>\`<tr><td>\${x.report_code}</td><td>\${x.report_type}</td><td>\${x.summary}</td><td>\${x.status}</td></tr>\`).join(""); }
-    async function addReport() { await api("/api/reports","POST",{ report_code:repCode.value, report_type:repType.value, summary:repSummary.value }); loadReports(); }
-
-    async function loadHr() { const r = await api("/api/hr-citizens"); hrTable.innerHTML = (r.data||[]).map(x=>\`<tr><td>\${x.citizen_name}</td><td>\${x.national_id}</td><td>\${x.notes}</td><td>\${x.status}</td></tr>\`).join(""); }
-    async function addHr() { await api("/api/hr-citizens","POST",{ citizen_name:hrName.value, national_id:hrId.value, notes:hrNotes.value }); loadHr(); }
-
-    async function loadMinistry() { minTitle.innerText = "الوزارة — " + currentMinistry.toUpperCase(); const r = await api("/api/ministries/"+currentMinistry); minTable.innerHTML = (r.data||[]).map(x=>\`<tr><td>\${x.ref_code}</td><td>\${x.subject}</td><td>\${x.directive}</td><td>\${x.created_by}</td></tr>\`).join(""); }
-    async function addMinistry() { await api("/api/ministries/"+currentMinistry,"POST",{ ref_code:minRef.value, subject:minSubject.value, directive:minDirective.value }); loadMinistry(); }
+    }
+    async function markAllRead() { await api("/api/notifications/read","POST"); loadNotifications(); }
 
     async function loadUsers() { const r = await api("/api/users"); if (!r.ok) return; usersTable.innerHTML = r.data.map(u=>\`<tr><td><b>\${u.username}</b></td><td><span class="tag">\${u.rank}</span></td><td><span class="freq-tag">\${u.radio_freq}</span></td><td>\${u.current_sector||'HQ'}</td><td><select onchange="setRank(\${u.id},this.value)">\${ALL_RANKS.map(rk=>\`<option value="\${rk}" \${rk===u.rank?'selected':''}>\${rk}</option>\`).join("")}</select></td></tr>\`).join(""); }
-    async function addUser() { await api("/api/users","POST",{ username:newUser.value, password:newPass.value, rank:newRank.value }); loadUsers(); }
+    async function addUser() { await api("/api/users","POST",{ username:newUser.value, password:newPass.value, full_name:newFullName.value, rank:newRank.value }); loadUsers(); }
     async function setRank(id, rank) { await api("/api/users/"+id,"PATCH",{ rank }); loadUsers(); }
 
-    async function quickSetFreq(radio_freq) {
-      const r = await api("/api/my-freq","POST",{ radio_freq, hide_freq: Boolean(me && me.hide_freq) });
-      if (r.ok) { me.radio_freq = radio_freq; syncFreqVisibilityButtons(); loadAgentsRadar(); }
+    function renderPermissionsEditor() {
+      const keys = Object.keys(permissions);
+      permsEditor.innerHTML = keys.map(k => \`
+        <div class="report-card">
+          <b>\${k}</b>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">
+            \${ALL_RANKS.map(rk => \`<label style="font-size:11px;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" data-sec="\${k}" value="\${rk}" \${(permissions[k]||[]).includes(rk)?'checked':''}/> \${rk}</label>\`).join("")}
+          </div>
+        </div>
+      \`).join("");
     }
-    async function pollAlert() { const r = await api("/api/alert"); const a = r.ok && r.data && r.data.active ? r.data : null; emergencyBar.classList.toggle("hidden", !a); if (a) { alertSectorTag.innerText = a.sector; alertText.innerText = a.message; clearAlertBtn.classList.toggle("hidden", !["OWNER","FBI_DIRECTOR","DEPUTY_DIRECTOR"].includes(me.rank)); } }
-    async function sendEmergency() { await api("/api/alert","POST",{ sector:emSector.value||"HQ", message:emMsg.value }); pollAlert(); }
-    async function clearAlert() { await api("/api/alert/clear","POST"); pollAlert(); }
+    async function savePermissions() {
+      const next = {};
+      document.querySelectorAll("#permsEditor input[type=checkbox]").forEach(cb => {
+        const s = cb.dataset.sec; if (!next[s]) next[s] = [];
+        if (cb.checked) next[s].push(cb.value);
+      });
+      const r = await api("/api/permissions","POST",{ permissions:next });
+      if (r.ok) { permissions = next; renderNav(); alert("Permissions saved & enforced on server."); }
+    }
+
+    async function loadLogs() { const r = await api("/api/logs"); logsTable.innerHTML = (r.data||[]).map(x=>\`<tr><td>\${new Date(x.created_at).toLocaleTimeString()}</td><td>\${x.actor}</td><td><span class="tag">\${x.action}</span></td><td>\${x.details||''}</td></tr>\`).join(""); }
+    async function loadAgentsRadar() {
+      const r = await api("/api/agents-radar"); agentsList = r.ok ? r.data : [];
+      dutyList.innerHTML = agentsList.map(u=>\`<div class="duty-row"><div><b>\${u.full_name||u.username}</b><br><small style="color:var(--muted);">\${u.current_sector||'HQ'}</small></div><span class="freq-tag">\${u.radio_freq}</span></div>\`).join("");
+      if (document.getElementById("agentRadarTable")) agentRadarTable.innerHTML = agentsList.map(u=>\`<tr><td><b>\${u.full_name||u.username}</b></td><td><span class="tag">\${u.rank}</span></td><td><span class="freq-tag">\${u.radio_freq}</span></td><td>\${u.current_sector||'HQ'}</td><td>\${u.coords||'-'}</td></tr>\`).join("");
+    }
+    async function updateMyLocation() { await api("/api/my-location","POST",{ current_sector:mySectorInput.value, coords:myCoordsInput.value }); loadAgentsRadar(); }
+    async function toggleMyFreqVisibility() { const nextHide = !Boolean(me && me.hide_freq); const r = await api("/api/my-freq","POST",{ radio_freq:me?.radio_freq||"1.0", hide_freq:nextHide }); if (r.ok) { me.hide_freq = nextHide; syncFreqUI(); loadAgentsRadar(); } }
+    async function quickSetFreq(radio_freq) { const r = await api("/api/my-freq","POST",{ radio_freq, hide_freq:Boolean(me && me.hide_freq) }); if (r.ok) { me.radio_freq = radio_freq; syncFreqUI(); loadAgentsRadar(); } }
+
+    async function loadEvidence() { const r = await api("/api/evidence"); evTable.innerHTML = (r.data||[]).map(x=>\`<tr><td><b>\${x.tag_code}</b></td><td>\${x.item_name}</td><td>\${x.case_ref}</td><td>\${x.custody_chain}</td><td><span class="tag st-ok">\${x.status}</span></td></tr>\`).join(""); }
+    async function addEvidence() { await api("/api/evidence","POST",{ tag_code:evTag.value, item_name:evItem.value, case_ref:evCase.value, custody_chain:evCustody.value }); loadEvidence(); }
+
+    async function loadMinistry() { minTitle.innerText = "SECTOR — " + currentMinistry.toUpperCase(); const r = await api("/api/ministries/"+currentMinistry); minTable.innerHTML = (r.data||[]).map(x=>\`<tr><td>\${x.ref_code}</td><td>\${x.subject}</td><td>\${x.directive}</td><td>\${x.created_by}</td></tr>\`).join(""); }
+    async function addMinistry() { await api("/api/ministries/"+currentMinistry,"POST",{ ref_code:minRef.value, subject:minSubject.value, directive:minDirective.value }); loadMinistry(); }
 
     boot();
   </script>
@@ -612,13 +1024,14 @@ const HTML_PAGE = `<!DOCTYPE html>
 </html>`;
 
 const server = http.createServer(async (req, res) => {
-  const url = req.url.split("?")[0];
+  const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
+  const url = urlObj.pathname;
   if (url === "/" && req.method === "GET") { res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" }); return res.end(HTML_PAGE); }
   try {
     if (url === "/api/login" && req.method === "POST") {
       const { username, password } = await parseBody(req);
       const q = await pool.query("SELECT * FROM fbi_users WHERE username=$1", [username]);
-      if (!q.rows.length || q.rows[0].password_hash !== hashPass(password || "")) return sendJson(res, 401, { error: "بيانات الدخول غير صحيحة" });
+      if (!q.rows.length || q.rows[0].password_hash !== hashPass(password || "")) return sendJson(res, 401, { error: "Invalid credentials" });
       const u = q.rows[0], token = crypto.randomBytes(24).toString("hex");
       sessions.set(token, { id: u.id, username: u.username, rank: u.rank });
       await pool.query("UPDATE fbi_users SET on_duty=TRUE, duty_started_at=COALESCE(duty_started_at,CURRENT_TIMESTAMP) WHERE id=$1", [u.id]);
@@ -639,42 +1052,164 @@ const server = http.createServer(async (req, res) => {
     const me = meQ.rows[0];
     if (url === "/api/me") return sendJson(res, 200, me);
 
-    if (url === "/api/my-freq" && req.method === "POST") {
-      const b = await parseBody(req);
-      const nextFreq = b.radio_freq || me.radio_freq || "1.0";
-      const nextHide = typeof b.hide_freq === "boolean" ? b.hide_freq : Boolean(me.hide_freq);
-      await pool.query("UPDATE fbi_users SET radio_freq=$1,hide_freq=$2,on_duty=TRUE WHERE id=$3", [nextFreq, nextHide, me.id]);
-      return sendJson(res, 200, { ok: true, radio_freq: nextFreq, hide_freq: nextHide });
-    }
-    if (url === "/api/my-location" && req.method === "POST") { const b = await parseBody(req); await pool.query("UPDATE fbi_users SET current_sector=$1,coords=$2 WHERE id=$3", [b.current_sector||me.current_sector, b.coords||me.coords, me.id]); return sendJson(res, 200, { ok: true }); }
-    if (url === "/api/agents-radar") {
-      if (!canAccessSector(me.rank,"agent_radar")) return sendJson(res, 403, { error: "Forbidden" });
-      const q = await pool.query("SELECT username,full_name,rank,radio_freq,hide_freq,current_sector,coords FROM fbi_users WHERE on_duty=TRUE ORDER BY username ASC");
-      const isLead = HIGH_LEADERSHIP.has(me.rank);
-      const rows = q.rows.map(u => ({ ...u, radio_freq: u.hide_freq && !isLead ? "HIDDEN" : u.radio_freq }));
-      return sendJson(res, 200, rows);
+    if (url === "/api/command-summary") {
+      const [ag, mdt, rep, cases, units, reqs, logs] = await Promise.all([
+        pool.query("SELECT COUNT(*)::int c FROM fbi_users WHERE on_duty=TRUE"),
+        pool.query("SELECT COUNT(*)::int c FROM fbi_mdt_records"),
+        pool.query("SELECT COUNT(*)::int c FROM fbi_reports_v2"),
+        pool.query("SELECT COUNT(*)::int c FROM fbi_investigations WHERE status!='CLOSED'"),
+        pool.query("SELECT callsign,status,sector FROM fbi_units_tracker ORDER BY callsign ASC LIMIT 8"),
+        pool.query("SELECT COUNT(*)::int c FROM fbi_requests WHERE status='PENDING'"),
+        pool.query("SELECT actor,action,details FROM fbi_audit_logs ORDER BY id DESC LIMIT 8")
+      ]);
+      return sendJson(res, 200, {
+        active_agents: ag.rows[0].c, mdt_count: mdt.rows[0].c, reports_count: rep.rows[0].c,
+        open_cases: cases.rows[0].c, units_count: units.rows.length, pending_requests: reqs.rows[0].c,
+        units: units.rows, logs: logs.rows
+      });
     }
 
-    if (url === "/api/mdt") { if (!canAccessSector(me.rank,"mdt")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_mdt_records ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_mdt_records (plate_or_id,subject_name,warrant_status,bolo_notes,created_by) VALUES ($1,$2,$3,$4,$5)",[b.plate_or_id,b.subject_name,b.warrant_status,b.bolo_notes,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/investigations") { if (!canAccessSector(me.rank,"investigations")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_investigations ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_investigations (case_code,title,suspect,lead_investigator,created_by) VALUES ($1,$2,$3,$4,$5)",[b.case_code,b.title,b.suspect,b.lead_investigator,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/evidence") { if (!canAccessSector(me.rank,"evidence")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_evidence ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_evidence (tag_code,item_name,case_ref,custody_chain,created_by) VALUES ($1,$2,$3,$4,$5)",[b.tag_code,b.item_name,b.case_ref,b.custody_chain,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/gps") { if (!canAccessSector(me.rank,"tracker")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_gps_trackers ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_gps_trackers (tracker_code,target_label,sector,coords,updated_by) VALUES ($1,$2,$3,$4,$5)",[b.tracker_code,b.target_label,b.sector,b.coords,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/reports") { if (!canAccessSector(me.rank,"reports")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_reports ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_reports (report_code,report_type,summary,created_by) VALUES ($1,$2,$3,$4)",[b.report_code,b.report_type,b.summary,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/hr-citizens") { if (!canAccessSector(me.rank,"hr_citizens")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_hr_citizens ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_hr_citizens (citizen_name,national_id,notes,created_by) VALUES ($1,$2,$3,$4)",[b.citizen_name,b.national_id,b.notes,me.username]); return sendJson(res,201,{ok:true}); }
+    if (url === "/api/reports-v2") {
+      if (req.method === "GET") {
+        const room = urlObj.searchParams.get("room") || "all";
+        const rows = (await pool.query("SELECT * FROM fbi_reports_v2 ORDER BY id DESC")).rows.filter(r => canReadRoom(me.rank, r.room_key));
+        const filtered = room === "all" ? rows : (canReadRoom(me.rank, room) ? rows.filter(r => r.room_key === room) : []);
+        return sendJson(res, 200, filtered);
+      }
+      if (req.method === "POST") {
+        const b = await parseBody(req);
+        const roomKey = resolveRoomForReportType(b.report_type);
+        const ins = await pool.query(
+          "INSERT INTO fbi_reports_v2 (report_code,report_type,room_key,title,summary,image_data_url,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id",
+          [b.report_code || "REP-AUTO", b.report_type || "FIELD", roomKey, b.title || "Report", b.summary || "", b.image_data_url || "", me.username]
+        );
+        await logAudit(me.username, "REPORT_DISPATCH", `${b.report_code} -> ${roomKey}`);
+        if (roomKey === "leadership_room") await pushNotification("FBI_DIRECTOR", null, "Leadership Report", `${b.report_code}: ${b.title}`, "reports");
+        if (roomKey === "investigators_room") await pushNotification("INVESTIGATOR", null, "Investigation Report", `${b.report_code}: ${b.title}`, "reports");
+        return sendJson(res, 201, { ok: true, id: ins.rows[0].id, room_key: roomKey });
+      }
+    }
+    if (url.startsWith("/api/reports-v2/") && req.method === "GET") {
+      const id = Number(url.split("/").pop());
+      const q = await pool.query("SELECT * FROM fbi_reports_v2 WHERE id=$1", [id]);
+      if (!q.rows.length) return sendJson(res, 404, { error: "Not found" });
+      const row = q.rows[0];
+      if (!canReadRoom(me.rank, row.room_key)) return sendJson(res, 403, { error: "Forbidden room" });
+      return sendJson(res, 200, row);
+    }
+
+    if (url === "/api/units") {
+      if (!canAccessSector(me.rank, "tracker")) return sendJson(res, 403, { error: "Forbidden" });
+      if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_units_tracker ORDER BY callsign ASC")).rows);
+      const b = await parseBody(req);
+      await pool.query(`
+        INSERT INTO fbi_units_tracker (callsign,unit_type,status,sector,x_pct,y_pct,speed_mph,updated_by,updated_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CURRENT_TIMESTAMP)
+        ON CONFLICT (callsign) DO UPDATE SET
+          unit_type = COALESCE(NULLIF($2,''), fbi_units_tracker.unit_type),
+          status = COALESCE(NULLIF($3,''), fbi_units_tracker.status),
+          sector = COALESCE(NULLIF($4,''), fbi_units_tracker.sector),
+          x_pct = COALESCE($5, fbi_units_tracker.x_pct),
+          y_pct = COALESCE($6, fbi_units_tracker.y_pct),
+          speed_mph = COALESCE($7, fbi_units_tracker.speed_mph),
+          updated_by = $8, updated_at = CURRENT_TIMESTAMP
+      `, [b.callsign, b.unit_type || "PATROL", b.status || "MOVING", b.sector || "HQ", b.x_pct ?? null, b.y_pct ?? null, b.speed_mph ?? null, me.username]);
+      await logAudit(me.username, "UNIT_UPDATE", `${b.callsign} -> ${b.status}`);
+      return sendJson(res, 201, { ok: true });
+    }
+
+    if (url === "/api/cases") {
+      if (!canAccessSector(me.rank, "cases")) return sendJson(res, 403, { error: "Forbidden" });
+      if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_investigations ORDER BY id DESC")).rows);
+      const b = await parseBody(req);
+      await pool.query("INSERT INTO fbi_investigations (case_code,title,suspect,lead_investigator,status,created_by) VALUES ($1,$2,$3,$4,'OPEN',$5)", [b.case_code, b.title, b.suspect, me.username, me.username]);
+      await logAudit(me.username, "CASE_OPEN", b.case_code);
+      return sendJson(res, 201, { ok: true });
+    }
+    if (url.startsWith("/api/cases/") && req.method === "PATCH") {
+      if (!canAccessSector(me.rank, "cases")) return sendJson(res, 403, { error: "Forbidden" });
+      const b = await parseBody(req);
+      await pool.query("UPDATE fbi_investigations SET status=$1 WHERE id=$2", [b.status, url.split("/").pop()]);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (url === "/api/requests") {
+      if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_requests ORDER BY id DESC")).rows);
+      const b = await parseBody(req);
+      await pool.query("INSERT INTO fbi_requests (req_code,req_type,details,created_by) VALUES ($1,$2,$3,$4)", [b.req_code || "REQ-AUTO", b.req_type, b.details, me.username]);
+      await pushNotification("FBI_DIRECTOR", null, "New Request", `${me.username}: ${b.req_type}`, "requests");
+      await logAudit(me.username, "REQUEST_CREATE", b.req_type);
+      return sendJson(res, 201, { ok: true });
+    }
+    if (url.startsWith("/api/requests/") && req.method === "PATCH") {
+      if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res, 403, { error: "Leadership only" });
+      const b = await parseBody(req);
+      await pool.query("UPDATE fbi_requests SET status=$1, reviewed_by=$2 WHERE id=$3", [b.status, me.username, url.split("/").pop()]);
+      await logAudit(me.username, "REQUEST_REVIEW", `${b.status} #${url.split("/").pop()}`);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (url === "/api/notifications" && req.method === "GET") {
+      const q = await pool.query("SELECT * FROM fbi_notifications WHERE target_user=$1 OR target_rank=$2 OR (target_user IS NULL AND target_rank IS NULL) ORDER BY id DESC LIMIT 40", [me.username, me.rank]);
+      return sendJson(res, 200, q.rows);
+    }
+    if (url === "/api/notifications/read" && req.method === "POST") {
+      await pool.query("UPDATE fbi_notifications SET is_read=TRUE WHERE target_user=$1 OR target_rank=$2", [me.username, me.rank]);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (url === "/api/permissions") {
+      if (req.method === "GET") return sendJson(res, 200, runtimePermissions);
+      if (req.method === "POST") {
+        if (!canAccessSector(me.rank, "permissions")) return sendJson(res, 403, { error: "Forbidden" });
+        const b = await parseBody(req);
+        runtimePermissions = { ...DEFAULT_PERMISSIONS, ...(b.permissions || {}) };
+        for (const [k, v] of Object.entries(runtimePermissions)) {
+          await pool.query("INSERT INTO fbi_permissions (sector_key,allowed_ranks) VALUES ($1,$2) ON CONFLICT (sector_key) DO UPDATE SET allowed_ranks=$2", [k, JSON.stringify(v)]);
+        }
+        await logAudit(me.username, "PERMISSIONS_UPDATE", "Matrix updated");
+        return sendJson(res, 200, { ok: true });
+      }
+    }
+
+    if (url === "/api/logs") { if (!canAccessSector(me.rank, "logs")) return sendJson(res, 403, { error: "Forbidden" }); return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_audit_logs ORDER BY id DESC LIMIT 120")).rows); }
+
+    if (url === "/api/my-freq" && req.method === "POST") { const b = await parseBody(req); const nextFreq = b.radio_freq || me.radio_freq || "1.0"; const nextHide = typeof b.hide_freq === "boolean" ? b.hide_freq : Boolean(me.hide_freq); await pool.query("UPDATE fbi_users SET radio_freq=$1,hide_freq=$2,on_duty=TRUE WHERE id=$3", [nextFreq, nextHide, me.id]); return sendJson(res, 200, { ok: true }); }
+    if (url === "/api/my-location" && req.method === "POST") { const b = await parseBody(req); await pool.query("UPDATE fbi_users SET current_sector=$1,coords=$2 WHERE id=$3", [b.current_sector||me.current_sector, b.coords||me.coords, me.id]); return sendJson(res, 200, { ok: true }); }
+    if (url === "/api/agents-radar") { if (!canAccessSector(me.rank,"agent_radar")) return sendJson(res,403,{error:"Forbidden"}); const q = await pool.query("SELECT username,full_name,rank,radio_freq,hide_freq,current_sector,coords FROM fbi_users WHERE on_duty=TRUE ORDER BY username ASC"); const isLead = HIGH_LEADERSHIP.has(me.rank); return sendJson(res,200,q.rows.map(u=>({...u, radio_freq:u.hide_freq && !isLead ? "HIDDEN" : u.radio_freq}))); }
+    if (url === "/api/mdt") { if (!canAccessSector(me.rank,"mdt")) return sendJson(res,403,{error:"Forbidden"}); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_mdt_records ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_mdt_records (plate_or_id,subject_name,warrant_status,bolo_notes,created_by) VALUES ($1,$2,$3,$4,$5)",[b.plate_or_id,b.subject_name,b.warrant_status,b.bolo_notes,me.username]); await logAudit(me.username,"MDT_QUERY",b.plate_or_id); return sendJson(res,201,{ok:true}); }
+    if (url === "/api/evidence") { if (!canAccessSector(me.rank,"evidence")) return sendJson(res,403,{error:"Forbidden"}); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_evidence ORDER BY id DESC")).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_evidence (tag_code,item_name,case_ref,custody_chain,created_by) VALUES ($1,$2,$3,$4,$5)",[b.tag_code,b.item_name,b.case_ref,b.custody_chain,me.username]); return sendJson(res,201,{ok:true}); }
     if (url.startsWith("/api/ministries/")) { const min=url.split("/").pop().toLowerCase(); if (!canAccessSector(me.rank,min)) return sendJson(res,403,{error:"Forbidden"}); if (req.method==="GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_ministry_records WHERE ministry=$1 ORDER BY id DESC",[min])).rows); const b=await parseBody(req); await pool.query("INSERT INTO fbi_ministry_records (ministry,ref_code,subject,directive,created_by) VALUES ($1,$2,$3,$4,$5)",[min,b.ref_code,b.subject,b.directive,me.username]); return sendJson(res,201,{ok:true}); }
 
-    if (url === "/api/alert" && req.method === "GET") return sendJson(res,200,(await pool.query("SELECT * FROM fbi_alerts WHERE active=TRUE ORDER BY id DESC LIMIT 1")).rows[0]||null);
-    if (url === "/api/alert" && req.method === "POST") { if (!EMERGENCY_SENDERS.has(me.rank)) return sendJson(res,403,{error:"Forbidden"}); const b=await parseBody(req); await pool.query("UPDATE fbi_alerts SET active=FALSE"); await pool.query("INSERT INTO fbi_alerts (level,title,message,sector,active,created_by) VALUES ('CRITICAL','SOS',$1,$2,TRUE,$3)",[b.message,b.sector,me.username]); return sendJson(res,201,{ok:true}); }
-    if (url === "/api/alert/clear" && req.method === "POST") { await pool.query("UPDATE fbi_alerts SET active=FALSE"); return sendJson(res,200,{ok:true}); }
+    if (url === "/api/alert" && req.method === "GET") {
+      const q = await pool.query("SELECT * FROM fbi_alerts WHERE active=TRUE AND (created_at + INTERVAL '10 minutes') > CURRENT_TIMESTAMP ORDER BY id DESC LIMIT 1");
+      return sendJson(res, 200, q.rows[0] || null);
+    }
+    if (url === "/api/alert" && req.method === "POST") {
+      if (!EMERGENCY_SENDERS.has(me.rank)) return sendJson(res,403,{error:"Forbidden"});
+      const b=await parseBody(req);
+      const sector = b.sector || "HQ";
+      const msg = b.message || "EMERGENCY ALERT";
+      await pool.query("UPDATE fbi_alerts SET active=FALSE");
+      await pool.query("INSERT INTO fbi_alerts (level,title,message,sector,active,created_by) VALUES ('CRITICAL','EMERGENCY',$1,$2,TRUE,$3)",[msg,sector,me.username]);
+      await pushNotification(null, null, "EMERGENCY ALERT", `[${sector}] ${msg}`, "command_center");
+      await logAudit(me.username, "EMERGENCY_ALARM", `${sector} - 10 MIN SIREN`);
+      return sendJson(res,201,{ok:true});
+    }
+    if (url === "/api/alert/clear" && req.method === "POST") {
+      await pool.query("UPDATE fbi_alerts SET active=FALSE");
+      await logAudit(me.username, "EMERGENCY_CLEAR", "Siren stopped");
+      return sendJson(res,200,{ok:true});
+    }
 
     if (url.startsWith("/api/users")) {
-      if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res,403,{error:"Leadership only"});
+      if (!HIGH_LEADERSHIP.has(me.rank) && !canAccessSector(me.rank,"members")) return sendJson(res,403,{error:"Forbidden"});
       if (url === "/api/users" && req.method === "GET") return sendJson(res,200,(await pool.query("SELECT id,username,rank,radio_freq,current_sector FROM fbi_users ORDER BY id ASC")).rows);
-      if (url === "/api/users" && req.method === "POST") { const b=await parseBody(req); await pool.query("INSERT INTO fbi_users (username,password_hash,rank) VALUES ($1,$2,$3)",[b.username,hashPass(b.password),b.rank]); return sendJson(res,201,{ok:true}); }
+      if (url === "/api/users" && req.method === "POST") { const b=await parseBody(req); await pool.query("INSERT INTO fbi_users (username,password_hash,full_name,rank) VALUES ($1,$2,$3,$4)",[b.username,hashPass(b.password),b.full_name||"",b.rank]); return sendJson(res,201,{ok:true}); }
       if (url.startsWith("/api/users/") && req.method === "PATCH") { const b=await parseBody(req); await pool.query("UPDATE fbi_users SET rank=$1 WHERE id=$2",[b.rank,url.split("/").pop()]); return sendJson(res,200,{ok:true}); }
     }
     sendJson(res,404,{error:"Not found"});
   } catch (e) { console.error(e); sendJson(res,500,{error:"Server error"}); }
 });
 
-initDB().then(() => server.listen(PORT, () => console.log("FBI Terminal v4.5 running on port", PORT)));
+initDB().then(() => server.listen(PORT, () => console.log("FBI Command Suite v5.2 running on port", PORT)));
