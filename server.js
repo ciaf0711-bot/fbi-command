@@ -8,6 +8,8 @@ const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_USER = process.env.OWNER_USER || "owner";
 const OWNER_PASS = process.env.OWNER_PASS || "FBI@2026";
+const LOGIN_BG_URL = process.env.LOGIN_BG_URL || "";
+const BADGE_BG_URL = process.env.BADGE_BG_URL || "";
 
 if (!DATABASE_URL) {
   console.error("Missing DATABASE_URL environment variable.");
@@ -60,6 +62,174 @@ const ALL_RANKS = [
   "LSPD_CHIEF", "LSPD_OFFICER", "SWAT_CMD", "SWAT_OP",
   "CIA_DIR", "CIA_AGENT", "JD_JUDGE", "JD_PROSECUTOR",
   "ESM_DIR", "ESM_MEDIC", "OWNER"
+];
+
+const DEPT_QUESTIONNAIRES = [
+  {
+    id: "leadership",
+    title_ar: "القيادة والإدارة العليا",
+    title_en: "Leadership",
+    room_key: "leadership_room",
+    fields: [
+      { key: "name", label: "الاسم", type: "text", required: true },
+      { key: "current_rank", label: "الرتبة الحالية", type: "text", required: true },
+      { key: "department", label: "القسم", type: "text", required: true },
+      { key: "decision_type", label: "نوع القرار المطلوب", type: "text", required: true },
+      { key: "decision_details", label: "تفاصيل القرار", type: "textarea", required: true },
+      { key: "reason", label: "سبب القرار", type: "textarea", required: true },
+      { key: "parties", label: "الأطراف المعنية", type: "text" },
+      { key: "priority", label: "مستوى الأولوية", type: "select", options: ["LOW", "NORMAL", "HIGH", "CRITICAL"] },
+      { key: "attachments", label: "المرفقات", type: "text" },
+      { key: "approval", label: "اعتماد المسؤول", type: "text" }
+    ]
+  },
+  {
+    id: "intelligence",
+    title_ar: "إدارة الاستخبارات",
+    title_en: "Intelligence",
+    room_key: "investigators_room",
+    fields: [
+      { key: "requester", label: "اسم مقدم الطلب", type: "text", required: true },
+      { key: "file_title", label: "عنوان الملف", type: "text", required: true },
+      { key: "info_type", label: "نوع المعلومة", type: "text", required: true },
+      { key: "info_desc", label: "وصف المعلومة", type: "textarea", required: true },
+      { key: "rp_source", label: "مصدر المعلومة داخل سيناريو RP", type: "text", required: true },
+      { key: "classification", label: "درجة التصنيف", type: "select", options: ["UNCLASSIFIED", "CONFIDENTIAL", "SECRET", "TOP-SECRET"] },
+      { key: "importance", label: "مستوى الأهمية", type: "select", options: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
+      { key: "attachments", label: "المرفقات", type: "text" },
+      { key: "reviewer_notes", label: "ملاحظات المراجع", type: "textarea" }
+    ]
+  },
+  {
+    id: "internal_affairs",
+    title_ar: "الشؤون الداخلية",
+    title_en: "Internal Affairs",
+    room_key: "leadership_room",
+    fields: [
+      { key: "complainant", label: "اسم مقدم الشكوى", type: "text", required: true },
+      { key: "target_member", label: "اسم العضو المعني", type: "text", required: true },
+      { key: "department", label: "القسم", type: "text", required: true },
+      { key: "complaint_type", label: "نوع الشكوى", type: "text", required: true },
+      { key: "rp_date", label: "تاريخ الواقعة داخل RP", type: "date", required: true },
+      { key: "description", label: "وصف الشكوى", type: "textarea", required: true },
+      { key: "witnesses", label: "أسماء الشهود", type: "text" },
+      { key: "evidence", label: "الأدلة والمرفقات", type: "text" },
+      { key: "requested_action", label: "الإجراء المطلوب", type: "text" },
+      { key: "review_result", label: "نتيجة المراجعة", type: "textarea" }
+    ]
+  },
+  {
+    id: "cases",
+    title_ar: "إدارة القضايا",
+    title_en: "Case Management",
+    room_key: "investigators_room",
+    fields: [
+      { key: "case_number", label: "رقم القضية", type: "text", required: true },
+      { key: "case_lead", label: "اسم مسؤول القضية", type: "text", required: true },
+      { key: "case_title", label: "عنوان القضية", type: "text", required: true },
+      { key: "case_type", label: "نوع القضية", type: "text", required: true },
+      { key: "involved_characters", label: "أسماء الشخصيات المعنية", type: "text" },
+      { key: "summary", label: "ملخص القضية", type: "textarea", required: true },
+      { key: "rp_actions", label: "تفاصيل الإجراءات داخل RP", type: "textarea" },
+      { key: "evidence", label: "الأدلة المرفقة", type: "text" },
+      { key: "status", label: "حالة القضية", type: "select", options: ["OPEN", "INVESTIGATING", "PENDING_COURT", "CLOSED"] },
+      { key: "final_decision", label: "القرار النهائي", type: "textarea" }
+    ]
+  },
+  {
+    id: "training",
+    title_ar: "إدارة التدريب",
+    title_en: "Training",
+    room_key: "field_room",
+    fields: [
+      { key: "trainee_name", label: "اسم المتدرب", type: "text", required: true },
+      { key: "rank", label: "الرتبة", type: "text", required: true },
+      { key: "department", label: "القسم", type: "text", required: true },
+      { key: "course_name", label: "اسم الدورة", type: "text", required: true },
+      { key: "instructor", label: "اسم المدرب", type: "text", required: true },
+      { key: "training_date", label: "تاريخ التدريب", type: "date", required: true },
+      { key: "attendance_rate", label: "نسبة الحضور", type: "text" },
+      { key: "eval_score", label: "نتيجة التقييم", type: "text" },
+      { key: "strengths", label: "نقاط القوة", type: "textarea" },
+      { key: "notes", label: "الملاحظات", type: "textarea" },
+      { key: "pass_status", label: "حالة الاجتياز", type: "select", options: ["PASSED", "FAILED", "RETEST"] }
+    ]
+  },
+  {
+    id: "hr",
+    title_ar: "الموارد البشرية",
+    title_en: "Human Resources",
+    room_key: "leadership_room",
+    fields: [
+      { key: "name", label: "الاسم", type: "text", required: true },
+      { key: "username", label: "اسم المستخدم", type: "text", required: true },
+      { key: "current_rank", label: "الرتبة الحالية", type: "text", required: true },
+      { key: "current_dept", label: "القسم الحالي", type: "text", required: true },
+      { key: "request_type", label: "نوع الطلب", type: "select", options: ["انضمام", "ترقية", "نقل", "إجازة", "استقالة"] },
+      { key: "requested_rank", label: "الرتبة المطلوبة", type: "text" },
+      { key: "requested_dept", label: "القسم المطلوب", type: "text" },
+      { key: "reason", label: "سبب الطلب", type: "textarea", required: true },
+      { key: "attachments", label: "المرفقات", type: "text" },
+      { key: "approval", label: "موافقة المسؤول", type: "text" }
+    ]
+  },
+  {
+    id: "media",
+    title_ar: "الإدارة الإعلامية",
+    title_en: "Media",
+    room_key: "field_room",
+    fields: [
+      { key: "requester", label: "اسم مقدم الطلب", type: "text", required: true },
+      { key: "content_type", label: "نوع المحتوى", type: "text", required: true },
+      { key: "headline", label: "عنوان الإعلان", type: "text", required: true },
+      { key: "description", label: "وصف المحتوى", type: "textarea", required: true },
+      { key: "target_dept", label: "القسم المستهدف", type: "text" },
+      { key: "publish_date", label: "تاريخ النشر", type: "date" },
+      { key: "media_url", label: "رابط الصورة أو الملف", type: "text" },
+      { key: "ad_text", label: "نص الإعلان", type: "textarea" },
+      { key: "review_status", label: "حالة المراجعة", type: "select", options: ["DRAFT", "PENDING_REVIEW", "APPROVED", "REJECTED"] },
+      { key: "approval", label: "اعتماد النشر", type: "text" }
+    ]
+  },
+  {
+    id: "equipment",
+    title_ar: "إدارة المعدات",
+    title_en: "Equipment",
+    room_key: "field_room",
+    fields: [
+      { key: "recipient", label: "اسم المستلم", type: "text", required: true },
+      { key: "department", label: "القسم", type: "text", required: true },
+      { key: "item_name", label: "اسم المعدة", type: "text", required: true },
+      { key: "custody_code", label: "رقم العهدة", type: "text", required: true },
+      { key: "operation_type", label: "نوع العملية", type: "select", options: ["استلام", "تسليم", "صيانة", "جرد"] },
+      { key: "quantity", label: "الكمية", type: "number", required: true },
+      { key: "item_condition", label: "حالة المعدة", type: "text" },
+      { key: "reason", label: "سبب الطلب", type: "textarea" },
+      { key: "operation_date", label: "تاريخ العملية", type: "date", required: true },
+      { key: "approval", label: "اعتماد المسؤول", type: "text" }
+    ]
+  },
+  {
+    id: "operations",
+    title_ar: "العمليات الإدارية",
+    title_en: "Operations",
+    room_key: "investigators_room",
+    fields: [
+      { key: "requester", label: "اسم مقدم الطلب", type: "text", required: true },
+      { key: "department", label: "القسم", type: "text", required: true },
+      { key: "task_title", label: "عنوان المهمة", type: "text", required: true },
+      { key: "task_type", label: "نوع المهمة", type: "text", required: true },
+      { key: "task_desc", label: "وصف المهمة", type: "textarea", required: true },
+      { key: "lead_executor", label: "المسؤول عن التنفيذ", type: "text", required: true },
+      { key: "participants", label: "الأعضاء المشاركون", type: "text" },
+      { key: "start_date", label: "تاريخ البداية", type: "date" },
+      { key: "deadline", label: "الموعد النهائي", type: "date" },
+      { key: "priority", label: "مستوى الأولوية", type: "select", options: ["LOW", "NORMAL", "HIGH", "CRITICAL"] },
+      { key: "completion_status", label: "حالة الإنجاز", type: "select", options: ["PLANNED", "IN_PROGRESS", "COMPLETED", "DELAYED"] },
+      { key: "completion_report", label: "تقرير الإنجاز", type: "textarea" },
+      { key: "supervisor_notes", label: "ملاحظات المسؤول", type: "textarea" }
+    ]
+  }
 ];
 
 const DEFAULT_PERMISSIONS = {
@@ -150,6 +320,7 @@ async function initDB() {
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_alerts (id SERIAL PRIMARY KEY, level VARCHAR(20) DEFAULT 'CRITICAL', title TEXT NOT NULL, message TEXT NOT NULL, sector VARCHAR(60) DEFAULT 'SECTOR-01', active BOOLEAN DEFAULT TRUE, created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_points_log (id SERIAL PRIMARY KEY, target_user VARCHAR(50) NOT NULL, delta INTEGER NOT NULL, action_type VARCHAR(20) NOT NULL, reason TEXT DEFAULT '', actor VARCHAR(50) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_badges (id SERIAL PRIMARY KEY, badge_code VARCHAR(40) NOT NULL, full_name TEXT NOT NULL, rank_title VARCHAR(60) NOT NULL, unit_name VARCHAR(60) NOT NULL, clearance_level VARCHAR(40) DEFAULT 'FEDERAL-CLASSIFIED', issued_date VARCHAR(30) DEFAULT '', photo_data_url TEXT DEFAULT '', badge_image_url TEXT DEFAULT '', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS fbi_questionnaires (id SERIAL PRIMARY KEY, dept_key VARCHAR(40) NOT NULL, dept_title TEXT NOT NULL, room_key VARCHAR(30) NOT NULL DEFAULT 'field_room', payload_json JSONB NOT NULL, created_by VARCHAR(50) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
 
   const existing = await pool.query("SELECT id FROM fbi_users WHERE username=$1", [OWNER_USER]);
   if (!existing.rows.length) {
@@ -207,14 +378,18 @@ function canReadRoom(rank, roomKey) {
   return canAccessSector(rank, "reports");
 }
 
-function serveImageFile(res, names) {
+function serveImageFile(res, names, remoteUrl = "") {
+  if (remoteUrl && /^https?:\/\//i.test(remoteUrl)) {
+    res.writeHead(302, { Location: remoteUrl });
+    return res.end();
+  }
   const dirs = [__dirname, path.join(__dirname, "public"), path.join(__dirname, "public/assets")];
   for (const name of names) {
     for (const dir of dirs) {
       const full = path.join(dir, name);
       if (fs.existsSync(full) && fs.statSync(full).isFile()) {
         const ext = path.extname(full).toLowerCase();
-        const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png";
+        const mime = ext === ".webp" ? "image/webp" : (ext === ".jpg" || ext === ".jpeg" ? "image/jpeg" : "image/png");
         res.writeHead(200, { "Content-Type": mime, "Cache-Control": "public, max-age=3600" });
         return fs.createReadStream(full).pipe(res);
       }
@@ -241,7 +416,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     button.secondary { background:#141822; border:1px solid #2b3242; color:#e2e8f0; }
     button.danger { background:#991b1b; }
     .emergency-bar { position:sticky; top:0; z-index:95; background:linear-gradient(90deg,#7f1d1d,#dc2626,#7f1d1d); color:#fff; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px; font-weight:700; flex-wrap:wrap; }
-    .portal-shell { position:relative; min-height:100vh; display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(180deg,rgba(5,6,9,.52) 0%,rgba(7,8,13,.66) 55%,rgba(5,6,9,.90) 100%),url("/login-bg.png") center center / cover no-repeat,#06070a; overflow:hidden; }
+    .portal-shell { position:relative; min-height:100vh; display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(180deg,rgba(5,6,9,.55) 0%,rgba(7,8,13,.70) 55%,rgba(5,6,9,.92) 100%),url("/login-bg.png") center center / cover no-repeat,#06070a; overflow:hidden; }
     .portal-hud-top { height:34px; display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; }
     .hud-wing-left,.hud-wing-right { width:34%; height:22px; background:linear-gradient(90deg,#dc2626,#7f1d1d 65%,transparent); clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%); }
     .hud-wing-right { background:linear-gradient(270deg,#dc2626,#7f1d1d 65%,transparent); clip-path:polygon(26px 100%,100% 0,100% 100%,0 100%); }
@@ -274,6 +449,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     .nav-cat { font-size:10.5px; color:#f87171; padding:10px 8px 4px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; }
     .content { padding:18px; }
     [data-sector="mdt"] { --accent:#ef4444; }
+    [data-sector="questionnaires"] { --accent:#f43f5e; }
     [data-sector="evidence"] { --accent:#eab308; }
     [data-sector="cases"] { --accent:#38bdf8; }
     [data-sector="federal_badge"] { --accent:#f59e0b; }
@@ -294,6 +470,8 @@ const HTML_PAGE = `<!DOCTYPE html>
     @media (max-width:1050px) { .grid-2 { grid-template-columns:1fr; } }
     .form-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
     .form-row > * { flex:1; min-width:140px; }
+    .q-grid { display:grid; grid-template-columns:repeat(2,minmax(220px,1fr)); gap:10px; }
+    @media (max-width:780px) { .q-grid { grid-template-columns:1fr; } }
     .evidence-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
     .evidence-card { background:#080a0f; border:1px solid rgba(234,179,8,.35); border-radius:10px; padding:12px; }
     .case-board { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
@@ -368,6 +546,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     <header class="topbar">
       <div class="topbar-left"><button class="mobile-menu-btn" onclick="toggleSidebar()">≡</button><span>FBI COMMAND</span><span class="tag st-ok">ONLINE</span></div>
       <div class="topbar-right">
+        <button class="secondary" style="padding:5px 10px;" onclick="openTab('questionnaires')">FORMS</button>
         <button class="secondary" style="padding:5px 10px;" onclick="openTab('federal_badge')">BADGE</button>
         <button class="secondary" style="padding:5px 10px;" onclick="openTab('notifications')">ALERTS <span id="notifCount" class="notif-badge">0</span></button>
         <span id="topUserName">Agent</span><span class="tag" id="topUserRank">RANK</span>
@@ -398,6 +577,22 @@ const HTML_PAGE = `<!DOCTYPE html>
               <div class="panel-head"><span>LIVE UNITS</span></div>
               <table><thead><tr><th>Callsign</th><th>Status</th><th>Sector</th></tr></thead><tbody id="cmdUnitsTable"></tbody></table>
             </div>
+          </div>
+        </section>
+
+        <section id="tab-questionnaires" class="hidden">
+          <div class="sector-banner"><b>DEPARTMENT QUESTIONNAIRES (9 DEPARTMENTS)</b><span class="tag st-ok">AUTO-ROUTE</span></div>
+          <div class="panel">
+            <div class="form-row">
+              <select id="qDeptSelect" onchange="renderQuestionnairesTab()"></select>
+              <button onclick="submitQuestionnaire()">Save & Route</button>
+              <button class="secondary" onclick="copyQuestionnaireDiscord()">Copy Discord Text</button>
+            </div>
+            <div id="qFormFields" class="q-grid"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>SUBMITTED QUESTIONNAIRES</span></div>
+            <div id="qHistoryList"></div>
           </div>
         </section>
 
@@ -584,6 +779,7 @@ const HTML_PAGE = `<!DOCTYPE html>
 
   <script>
     const ALL_RANKS = ${JSON.stringify(ALL_RANKS)};
+    const DEPT_QUESTIONNAIRES = ${JSON.stringify(DEPT_QUESTIONNAIRES)};
     let me = null, permissions = {}, unitsData = [], agentsList = [], currentMinistry = "lspd", currentRoom = "all";
     let sirenTimer = null, sirenInterval = null, audioCtx = null, sirenMuted = false, activeAlertId = null;
     let loadedBadgePhotoUrl = "";
@@ -591,6 +787,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     const NAV = [
       ["CORE", [
         ["command_center", "Command Center", "command_center"],
+        ["questionnaires", "Dept Questionnaires", "reports"],
         ["mdt", "MDT System", "mdt"],
         ["federal_badge", "Federal Badge Builder", "reports"],
         ["reports", "Report Rooms & Archive", "reports"],
@@ -633,6 +830,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       document.getElementById("tab-" + tab)?.classList.remove("hidden");
       document.querySelector("main.content").dataset.sector = tab === "ministry" ? currentMinistry : tab;
       if (tab === "command_center") loadCommandCenter();
+      if (tab === "questionnaires") renderQuestionnairesTab();
       if (tab === "mdt") { loadMdt(); loadMdtOverview(); }
       if (tab === "federal_badge") loadBadges();
       if (tab === "reports") loadReportsRoom(currentRoom);
@@ -646,6 +844,58 @@ const HTML_PAGE = `<!DOCTYPE html>
       if (tab === "logs") loadLogs();
       if (tab === "agent_radar") loadAgentsRadar();
       if (tab === "ministry") loadMinistry();
+    }
+
+    function renderQuestionnairesTab() {
+      const sel = document.getElementById("qDeptSelect");
+      if (!sel.options.length) sel.innerHTML = DEPT_QUESTIONNAIRES.map((d) => \`<option value="\${d.id}">\${d.title_ar} | \${d.title_en}</option>\`).join("");
+      const spec = DEPT_QUESTIONNAIRES.find((d) => d.id === sel.value) || DEPT_QUESTIONNAIRES[0];
+      const formEl = document.getElementById("qFormFields");
+      formEl.setAttribute("dir", "rtl");
+      formEl.innerHTML = spec.fields.map((f) => {
+        const base = \`data-qkey="\${f.key}" data-qlabel="\${f.label}"\`;
+        if (f.type === "textarea") return \`<div style="grid-column:1/-1;"><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><textarea rows="2" \${base} style="width:100%;"></textarea></div>\`;
+        if (f.type === "select") return \`<div><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><select \${base} style="width:100%;">\${(f.options || []).map((o) => \`<option value="\${o}">\${o}</option>\`).join("")}</select></div>\`;
+        return \`<div><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><input type="\${f.type}" \${base} style="width:100%;" /></div>\`;
+      }).join("");
+      loadQuestionnairesHistory(spec.id);
+    }
+
+    function buildDiscordText() {
+      const sel = document.getElementById("qDeptSelect");
+      const spec = DEPT_QUESTIONNAIRES.find((d) => d.id === sel.value) || DEPT_QUESTIONNAIRES[0];
+      const lines = [\`**FBI COMMAND — \${spec.title_ar} | \${spec.title_en}**\`];
+      document.querySelectorAll("#qFormFields [data-qkey]").forEach((el) => lines.push(\`- \${el.dataset.qlabel}: \${el.value.trim() || "-"}\`));
+      return lines.join("\\n");
+    }
+
+    async function copyQuestionnaireDiscord() {
+      const text = buildDiscordText();
+      try { await navigator.clipboard.writeText(text); alert("تم نسخ النموذج لديسكورد."); }
+      catch { prompt("انسخ النص:", text); }
+    }
+
+    async function submitQuestionnaire() {
+      const dept_key = document.getElementById("qDeptSelect").value;
+      const answers = {};
+      document.querySelectorAll("#qFormFields [data-qkey]").forEach((el) => { answers[el.dataset.qkey] = el.value.trim(); });
+      const r = await api("/api/questionnaires", "POST", { dept_key, answers });
+      if (!r.ok) return alert(r.data.error || "Failed");
+      alert("تم حفظ النموذج وتوجيهه بنجاح.");
+      loadQuestionnairesHistory(dept_key);
+      loadCommandCenter();
+    }
+
+    async function loadQuestionnairesHistory(deptKey) {
+      const r = await api("/api/questionnaires?dept=" + encodeURIComponent(deptKey || "all"));
+      const wrap = document.getElementById("qHistoryList");
+      if (!r.ok) { wrap.innerHTML = \`<div class="tag st-alert">ACCESS DENIED</div>\`; return; }
+      wrap.innerHTML = (r.data || []).map((row) => {
+        const spec = DEPT_QUESTIONNAIRES.find((d) => d.id === row.dept_key);
+        const labelMap = Object.fromEntries((spec?.fields || []).map((f) => [f.key, f.label]));
+        const entries = Object.entries(row.payload_json || {}).map(([k, v]) => \`<div><b>\${labelMap[k] || k}:</b> \${v || "-"}</div>\`).join("");
+        return \`<div class="report-card" dir="rtl"><div style="display:flex;justify-content:space-between;gap:8px;"><b>#\${row.id} — \${row.dept_title}</b><span class="tag">\${row.created_by}</span></div><div style="margin-top:8px;font-size:12px;display:grid;gap:3px;">\${entries}</div></div>\`;
+      }).join("") || "<div style='color:#94a3b8;'>لا توجد نماذج محفوظة لهذا القسم.</div>";
     }
 
     function syncFreqUI() { const h = Boolean(me && me.hide_freq); myFreqPill.innerText = h ? "HIDDEN" : (me?.radio_freq || "1.0"); }
@@ -827,8 +1077,12 @@ const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const url = urlObj.pathname;
 
-  if (url === "/login-bg.png" && req.method === "GET") return serveImageFile(res, ["login-bg.png", "login-bg.jpg"]);
-  if (url === "/badge.png" && req.method === "GET") return serveImageFile(res, ["fbi-badge.png", "badge.png"]);
+  if (url === "/login-bg.png" && req.method === "GET") {
+    return serveImageFile(res, ["login-bg.jpeg", "login-bg.jpg", "login-bg.png", "rn_image_picker_lib_temp_8e9c85c0d-8135-425e-b264-cd832c023c0d.jpeg"], LOGIN_BG_URL);
+  }
+  if (url === "/badge.png" && req.method === "GET") {
+    return serveImageFile(res, ["fbi-badge.webp", "badge.webp", "fbi-badge.png", "badge.png", "D048196D-C2CD-4B37-9DA1-8FBC6B69904E.webp"], BADGE_BG_URL);
+  }
   if (url === "/" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
     return res.end(HTML_PAGE);
@@ -860,6 +1114,40 @@ const server = http.createServer(async (req, res) => {
     if (!meQ.rows.length) return sendJson(res, 401, { error: "Unauthorized" });
     const me = meQ.rows[0];
     if (url === "/api/me") return sendJson(res, 200, me);
+
+    if (url === "/api/questionnaires") {
+      if (req.method === "GET") {
+        const dept = urlObj.searchParams.get("dept") || "all";
+        const q = dept === "all"
+          ? await pool.query("SELECT * FROM fbi_questionnaires ORDER BY id DESC LIMIT 150")
+          : await pool.query("SELECT * FROM fbi_questionnaires WHERE dept_key=$1 ORDER BY id DESC LIMIT 150", [dept]);
+        return sendJson(res, 200, q.rows.filter((r) => canReadRoom(me.rank, r.room_key)));
+      }
+      if (req.method === "POST") {
+        const b = await parseBody(req);
+        const spec = DEPT_QUESTIONNAIRES.find((d) => d.id === b.dept_key);
+        if (!spec) return sendJson(res, 400, { error: "Invalid department questionnaire" });
+        const ans = b.answers || {};
+        const ins = await pool.query(
+          "INSERT INTO fbi_questionnaires (dept_key, dept_title, room_key, payload_json, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+          [spec.id, `${spec.title_ar} | ${spec.title_en}`, spec.room_key, JSON.stringify(ans), me.username]
+        );
+        if (spec.id === "cases") {
+          await pool.query(
+            "INSERT INTO fbi_investigations (case_code,title,suspect,lead_investigator,status,priority,created_by) VALUES ($1,$2,$3,$4,$5,'HIGH',$6)",
+            [ans.case_number || "CASE-AUTO", ans.case_title || "Case Form", ans.involved_characters || "UNSPECIFIED", ans.case_lead || me.username, ans.status || "OPEN", me.username]
+          );
+        }
+        if (spec.id === "hr") {
+          await pool.query(
+            "INSERT INTO fbi_requests (req_code,req_type,details,created_by) VALUES ($1,$2,$3,$4)",
+            ["HR-" + Date.now().toString().slice(-4), ans.request_type || "HR", ans.reason || "", me.username]
+          );
+        }
+        await logAudit(me.username, "QUESTIONNAIRE_SUBMIT", `${spec.id} -> ${spec.room_key}`);
+        return sendJson(res, 201, { ok: true, id: ins.rows[0].id });
+      }
+    }
 
     if (url === "/api/mdt/duty" && req.method === "POST") {
       const b = await parseBody(req); const goOn = b.action === "IN";
@@ -958,4 +1246,4 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); sendJson(res, 500, { error: "Server error" }); }
 });
 
-initDB().then(() => server.listen(PORT, () => console.log("FBI Command v7 bundled running on port", PORT)));
+initDB().then(() => server.listen(PORT, () => console.log("FBI Command v7 bundled + 9 questionnaires running on port", PORT)));
