@@ -32,17 +32,28 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-function parseBody(req) {
+function parseBody(req, maxBytes = 15 * 1024 * 1024) {
   return new Promise((resolve) => {
-    let body = "";
-    req.on("data", (chunk) => (body += chunk));
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.destroy();
+        resolve({});
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
       try {
-        resolve(body ? JSON.parse(body) : {});
+        const raw = Buffer.concat(chunks).toString("utf8");
+        resolve(raw ? JSON.parse(raw) : {});
       } catch {
         resolve({});
       }
     });
+    req.on("error", () => resolve({}));
   });
 }
 
@@ -403,104 +414,161 @@ const HTML_PAGE = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
+  <title>FBI COMMAND — BLACK OPS</title>
   <style>
-    :root { --bg:#050609; --panel:#0c0e14; --panel-2:#080a0e; --border:#202634; --text:#f1f5f9; --muted:#94a3b8; --accent:#dc2626; }
-    * { box-sizing:border-box; font-family:system-ui,-apple-system,"Segoe UI",sans-serif; }
-    body { margin:0; background:var(--bg); color:var(--text); min-height:100vh; overflow-x:hidden; }
-    .hidden { display:none !important; }
-    input,select,textarea,button,a.btn-link { padding:9px 12px; border-radius:6px; border:1px solid #2b3242; background:#090b10; color:#fff; font-size:13px; outline:none; text-decoration:none; }
-    input:focus,select:focus,textarea:focus { border-color:var(--accent); box-shadow:0 0 0 2px rgba(220,38,38,.25); }
-    button,a.btn-link { background:var(--accent); border:none; cursor:pointer; font-weight:700; transition:.16s; display:inline-flex; align-items:center; justify-content:center; gap:6px; }
-    button:hover,a.btn-link:hover { filter:brightness(1.14); }
-    button.secondary { background:#141822; border:1px solid #2b3242; color:#e2e8f0; }
-    button.danger { background:#991b1b; }
-    .emergency-bar { position:sticky; top:0; z-index:95; background:linear-gradient(90deg,#7f1d1d,#dc2626,#7f1d1d); color:#fff; padding:8px 16px; display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:12.5px; font-weight:700; flex-wrap:wrap; }
-    .portal-shell { position:relative; min-height:100vh; display:flex; flex-direction:column; justify-content:space-between; background:linear-gradient(180deg,rgba(5,6,9,.55) 0%,rgba(7,8,13,.70) 55%,rgba(5,6,9,.92) 100%),url("/login-bg.png") center center / cover no-repeat,#06070a; overflow:hidden; }
-    .portal-hud-top { height:34px; display:flex; align-items:flex-start; justify-content:space-between; pointer-events:none; }
-    .hud-wing-left,.hud-wing-right { width:34%; height:22px; background:linear-gradient(90deg,#dc2626,#7f1d1d 65%,transparent); clip-path:polygon(0 0,100% 0,calc(100% - 26px) 100%,0 100%); }
-    .hud-wing-right { background:linear-gradient(270deg,#dc2626,#7f1d1d 65%,transparent); clip-path:polygon(26px 100%,100% 0,100% 100%,0 100%); }
-    .hud-center-rail { flex:1; height:5px; margin-top:4px; background:linear-gradient(90deg,transparent,rgba(220,38,38,.8) 20%,rgba(220,38,38,.8) 80%,transparent); }
-    .portal-main { position:relative; z-index:2; display:flex; flex-direction:column; align-items:center; padding:12px 18px 24px; max-width:500px; width:100%; margin:0 auto; }
-    .seal-wrap { width:112px; height:112px; border-radius:50%; border:3px solid #eab308; background:radial-gradient(circle,#172554,#090b10 72%); display:flex; align-items:center; justify-content:center; box-shadow:0 0 34px rgba(234,179,8,.35); margin-bottom:10px; }
-    .brand-title { font-size:clamp(28px,5vw,42px); font-weight:950; font-style:italic; letter-spacing:2px; text-transform:uppercase; margin:0; text-shadow:0 4px 20px rgba(0,0,0,.95); }
-    .brand-title span { color:#ef4444; }
-    .brand-sub { color:#e2e8f0; font-size:11px; letter-spacing:4px; margin:6px 0 16px; text-transform:uppercase; }
-    .portal-card-frame { width:100%; padding:2px; background:linear-gradient(180deg,#ef4444,#7f1d1d 55%,#ef4444); clip-path:polygon(26px 0,calc(100% - 26px) 0,100% 26px,100% calc(100% - 26px),calc(100% - 26px) 100%,26px 100%,0 calc(100% - 26px),0 26px); }
-    .portal-card { background:rgba(10,12,18,.92); backdrop-filter:blur(8px); clip-path:polygon(25px 0,calc(100% - 25px) 0,100% 25px,100% calc(100% - 25px),calc(100% - 25px) 100%,25px 100%,0 calc(100% - 25px),0 25px); padding:24px 28px; }
-    .field-wrap { position:relative; margin-bottom:12px; }
-    .field-icon { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:#94a3b8; }
-    .portal-input { width:100%; padding:12px 40px 12px 38px; border-radius:8px; }
-    .eye-btn { position:absolute; right:8px; top:50%; transform:translateY(-50%); background:transparent; border:none; color:#94a3b8; padding:4px; }
-    .signin-btn { width:100%; padding:12px; border-radius:8px; background:linear-gradient(180deg,#dc2626,#8f1414); font-size:14px; }
-    .socials-row { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:14px; }
-    .social-pill { background:#0f121b; border:1px solid #2b3242; border-radius:8px; padding:8px; color:#e2e8f0; font-size:12px; font-weight:700; text-align:center; }
-    .portal-footer { height:40px; padding:0 20px; border-top:1px solid rgba(220,38,38,.55); background:rgba(5,6,9,.94); display:flex; align-items:center; justify-content:space-between; font-size:11px; color:#94a3b8; flex-wrap:wrap; }
-    .status-online { color:#22c55e; font-weight:800; }
-    .layout { display:grid; grid-template-columns:255px 1fr; min-height:calc(100vh - 58px); }
-    .sidebar { background:var(--panel-2); border-right:1px solid var(--border); padding:14px 10px; }
-    .topbar { height:58px; background:#090b10; border-bottom:1px solid var(--border); padding:0 16px; display:flex; align-items:center; justify-content:space-between; gap:10px; position:sticky; top:0; z-index:30; }
-    .topbar-left,.topbar-right { display:flex; align-items:center; gap:10px; font-weight:700; }
-    .mobile-menu-btn { display:none; width:38px; height:38px; font-size:20px; }
-    @media (max-width:960px) { .layout { grid-template-columns:1fr; } .sidebar { position:fixed; top:58px; bottom:0; left:0; width:270px; z-index:80; transform:translateX(-105%); transition:transform .22s ease; } .sidebar.open { transform:translateX(0); } .mobile-menu-btn { display:inline-flex; } }
-    .nav-btn { width:100%; background:transparent; color:#e2e8f0; border:1px solid transparent; border-radius:7px; padding:9px 11px; margin-bottom:3px; justify-content:space-between; font-size:12.5px; }
-    .nav-btn:hover { background:#141822; }
-    .nav-btn.locked { opacity:.42; }
-    .nav-cat { font-size:10.5px; color:#f87171; padding:10px 8px 4px; font-weight:800; letter-spacing:.8px; text-transform:uppercase; }
-    .content { padding:18px; }
-    [data-sector="mdt"] { --accent:#ef4444; }
-    [data-sector="questionnaires"] { --accent:#f43f5e; }
-    [data-sector="evidence"] { --accent:#eab308; }
-    [data-sector="cases"] { --accent:#38bdf8; }
-    [data-sector="federal_badge"] { --accent:#f59e0b; }
-    [data-sector="lspd"] { --accent:#3b82f6; }
-    [data-sector="swat"] { --accent:#f97316; }
-    [data-sector="cia"] { --accent:#a855f7; }
-    [data-sector="jd"] { --accent:#c084fc; }
-    [data-sector="esm"] { --accent:#22c55e; }
-    .sector-banner { border-left:4px solid var(--accent); background:linear-gradient(90deg,rgba(255,255,255,.04),transparent); padding:12px 16px; border-radius:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; }
-    .kpi-grid { display:grid; grid-template-columns:repeat(6,minmax(130px,1fr)); gap:10px; margin-bottom:14px; }
-    @media (max-width:1200px) { .kpi-grid { grid-template-columns:repeat(2,1fr); } }
-    .kpi { background:var(--panel); border:1px solid var(--border); border-top:2px solid var(--accent); border-radius:10px; padding:12px; }
-    .kpi .lbl { color:var(--muted); font-size:10.5px; text-transform:uppercase; }
-    .kpi .val { font-size:24px; font-weight:800; margin-top:4px; }
-    .panel { background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:15px; margin-bottom:14px; }
-    .panel-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px; font-weight:700; flex-wrap:wrap; }
-    .grid-2 { display:grid; grid-template-columns:1.3fr 1fr; gap:14px; }
-    @media (max-width:1050px) { .grid-2 { grid-template-columns:1fr; } }
-    .form-row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
-    .form-row > * { flex:1; min-width:140px; }
-    .q-grid { display:grid; grid-template-columns:repeat(2,minmax(220px,1fr)); gap:10px; }
-    @media (max-width:780px) { .q-grid { grid-template-columns:1fr; } }
-    .evidence-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; }
-    .evidence-card { background:#080a0f; border:1px solid rgba(234,179,8,.35); border-radius:10px; padding:12px; }
-    .case-board { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
-    @media (max-width:960px) { .case-board { grid-template-columns:1fr; } }
-    .case-col { background:#080a0f; border:1px solid #222938; border-radius:10px; padding:10px; }
-    .case-card { background:#0d1018; border-left:3px solid #38bdf8; border-radius:6px; padding:10px; margin-bottom:8px; }
-    table { width:100%; border-collapse:collapse; }
-    th,td { padding:8px; text-align:left; border-bottom:1px solid #1a202c; font-size:12px; }
-    th { color:var(--muted); font-size:10.5px; text-transform:uppercase; }
-    .tag { padding:2px 7px; border-radius:5px; font-size:10.5px; font-weight:700; background:#1a202c; color:#e2e8f0; border:1px solid #2e3749; }
-    .st-alert { background:rgba(220,38,38,.2); color:#fca5a5; border-color:rgba(248,113,113,.45); }
-    .st-ok { background:rgba(22,163,74,.18); color:#4ade80; border-color:rgba(34,197,94,.35); }
-    .map-canvas-wrap { position:relative; background:#06080d; border:1px solid rgba(220,38,38,.45); border-radius:10px; overflow:hidden; min-height:330px; }
-    #unitMapCanvas { width:100%; height:330px; display:block; cursor:crosshair; }
-    .report-card { background:#080a0f; border:1px solid #232a3b; border-radius:10px; padding:12px; margin-bottom:10px; }
-    .report-card img { width:100%; max-height:240px; object-fit:contain; border-radius:6px; border:1px solid #262e40; background:#050609; margin-top:8px; }
-    .modal-backdrop { position:fixed; inset:0; background:rgba(0,0,0,.78); z-index:120; display:flex; align-items:center; justify-content:center; padding:16px; }
-    .modal-box { width:100%; max-width:740px; background:var(--panel); border:1px solid rgba(220,38,38,.65); border-radius:12px; padding:18px; max-height:90vh; overflow-y:auto; }
-    .duty-widget { position:fixed; bottom:14px; right:14px; width:265px; z-index:85; background:rgba(10,12,18,.96); border:1px solid rgba(220,38,38,.65); border-radius:10px; overflow:hidden; }
-    .duty-head { background:#141822; padding:8px 10px; display:flex; justify-content:space-between; align-items:center; font-size:11.5px; font-weight:700; }
-    .duty-body { padding:9px; max-height:220px; overflow-y:auto; }
-    .duty-row { display:flex; justify-content:space-between; align-items:center; background:#07090e; border:1px solid #1e2432; border-radius:6px; padding:5px 8px; margin-bottom:5px; font-size:11px; }
-    .freq-tag { font-family:ui-monospace,monospace; background:rgba(220,38,38,.2); color:#fca5a5; padding:1px 6px; border-radius:4px; font-size:10.5px; }
-    .notif-badge { background:#dc2626; color:#fff; border-radius:999px; padding:1px 6px; font-size:10px; }
+    :root {
+      --bg: #000000;
+      --panel: #050505;
+      --panel-2: #0a0a0a;
+      --border: #1a1a1a;
+      --border-strong: #2a2a2a;
+      --text: #ffffff;
+      --muted: #8a8a8a;
+      --accent: #ffffff;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+    body { margin: 0; background: #000000; color: #ffffff; min-height: 100vh; overflow-x: hidden; }
+    .hidden { display: none !important; }
+    input, select, textarea, button, a.btn-link {
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: #000000;
+      color: #ffffff;
+      font-size: 13px;
+      outline: none;
+      text-decoration: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: #ffffff; }
+    button, a.btn-link {
+      background: #ffffff;
+      color: #000000;
+      border: 1px solid #ffffff;
+      cursor: pointer;
+      font-weight: 800;
+      transition: 0.15s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button:hover, a.btn-link:hover { opacity: 0.85; }
+    button.secondary { background: #0a0a0a; border: 1px solid #262626; color: #e5e5e5; }
+    button.danger { background: #1a1a1a; border: 1px solid #525252; color: #ffffff; }
+
+    .emergency-bar {
+      position: sticky; top: 0; z-index: 95;
+      background: #111111; border-bottom: 1px solid #ffffff;
+      color: #ffffff; padding: 8px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      font-size: 12.5px; font-weight: 700; flex-wrap: wrap;
+    }
+
+    /* PURE BLACK LOGIN */
+    .portal-shell {
+      min-height: 100vh;
+      display: flex; flex-direction: column; justify-content: space-between;
+      background: #000000;
+    }
+    .portal-main {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      flex: 1; padding: 24px 16px; max-width: 440px; width: 100%; margin: 0 auto;
+    }
+    .seal-wrap {
+      width: 96px; height: 96px; border-radius: 50%;
+      border: 1px solid #333333; background: #050505;
+      display: flex; align-items: center; justify-content: center;
+      margin-bottom: 16px;
+    }
+    .brand-title { font-size: 32px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase; margin: 0; color: #ffffff; }
+    .brand-sub { color: #737373; font-size: 11px; letter-spacing: 4px; margin: 6px 0 24px; text-transform: uppercase; }
+    .portal-card {
+      width: 100%; background: #050505; border: 1px solid #1f1f1f;
+      border-radius: 10px; padding: 28px;
+    }
+    .field-wrap { position: relative; margin-bottom: 14px; }
+    .portal-input { width: 100%; padding: 12px 38px 12px 14px; border-radius: 6px; background: #000000; border: 1px solid #262626; color: #fff; }
+    .eye-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #888; padding: 4px; }
+    .signin-btn { width: 100%; padding: 12px; border-radius: 6px; font-size: 13px; letter-spacing: 1px; text-transform: uppercase; }
+    .portal-footer {
+      height: 44px; padding: 0 20px; border-top: 1px solid #141414;
+      background: #000000; display: flex; align-items: center; justify-content: space-between;
+      font-size: 11px; color: #525252; flex-wrap: wrap;
+    }
+
+    /* LAYOUT */
+    .topbar {
+      height: 56px; background: #000000; border-bottom: 1px solid var(--border);
+      padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
+      gap: 10px; position: sticky; top: 0; z-index: 30;
+    }
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 13px; }
+    .mobile-menu-btn { display: none; width: 36px; height: 36px; font-size: 18px; }
+    .layout { display: grid; grid-template-columns: 240px 1fr; min-height: calc(100vh - 56px); background: #000000; }
+    .sidebar { background: #030303; border-right: 1px solid var(--border); padding: 14px 10px; }
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { position: fixed; top: 56px; bottom: 0; left: 0; width: 260px; z-index: 80; transform: translateX(-105%); transition: transform .2s ease; }
+      .sidebar.open { transform: translateX(0); }
+      .mobile-menu-btn { display: inline-flex; }
+    }
+    .nav-btn {
+      width: 100%; background: transparent; color: #a3a3a3; border: 1px solid transparent;
+      border-radius: 6px; padding: 9px 11px; margin-bottom: 2px;
+      justify-content: space-between; font-size: 12.5px; font-weight: 600;
+    }
+    .nav-btn:hover { background: #0d0d0d; color: #ffffff; border-color: #1f1f1f; }
+    .nav-btn.locked { opacity: 0.35; }
+    .nav-cat { font-size: 10px; color: #525252; padding: 12px 10px 4px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; }
+    .content { padding: 20px; background: #000000; }
+
+    .sector-banner {
+      border-bottom: 1px solid var(--border); padding: 0 0 12px 0;
+      margin-bottom: 16px; display: flex; justify-content: space-between;
+      align-items: center; flex-wrap: wrap; gap: 8px; font-size: 14px; letter-spacing: 1px;
+    }
+    .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(120px, 1fr)); gap: 10px; margin-bottom: 16px; }
+    @media (max-width: 1200px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
+    .kpi { background: #050505; border: 1px solid var(--border); border-radius: 8px; padding: 14px; }
+    .kpi .lbl { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .kpi .val { font-size: 24px; font-weight: 800; margin-top: 6px; color: #ffffff; }
+    .panel { background: #050505; border: 1px solid var(--border); border-radius: 8px; padding: 16px; margin-bottom: 14px; }
+    .panel-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 12px; font-weight: 700; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; flex-wrap: wrap; }
+    .grid-2 { display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }
+    @media (max-width: 1050px) { .grid-2 { grid-template-columns: 1fr; } }
+    .form-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .form-row > * { flex: 1; min-width: 140px; }
+    .q-grid { display: grid; grid-template-columns: repeat(2, minmax(220px, 1fr)); gap: 10px; }
+    @media (max-width: 780px) { .q-grid { grid-template-columns: 1fr; } }
+    .evidence-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+    .evidence-card { background: #0a0a0a; border: 1px solid #222222; border-radius: 8px; padding: 12px; }
+    .case-board { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 960px) { .case-board { grid-template-columns: 1fr; } }
+    .case-col { background: #080808; border: 1px solid #1a1a1a; border-radius: 8px; padding: 10px; }
+    .case-card { background: #000000; border: 1px solid #262626; border-radius: 6px; padding: 10px; margin-bottom: 8px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 9px 8px; text-align: left; border-bottom: 1px solid #141414; font-size: 12px; }
+    th { color: #737373; font-size: 10px; text-transform: uppercase; letter-spacing: 0.8px; }
+    .tag { padding: 2px 8px; border-radius: 4px; font-size: 10px; font-weight: 700; background: #141414; color: #e5e5e5; border: 1px solid #2a2a2a; }
+    .st-alert { background: #1f1f1f; color: #ffffff; border-color: #737373; }
+    .st-ok { background: #0f0f0f; color: #ffffff; border-color: #404040; }
+    .map-canvas-wrap { position: relative; background: #000000; border: 1px solid #222222; border-radius: 8px; overflow: hidden; min-height: 330px; }
+    #unitMapCanvas { width: 100%; height: 330px; display: block; cursor: crosshair; }
+    .report-card { background: #0a0a0a; border: 1px solid #1f1f1f; border-radius: 8px; padding: 12px; margin-bottom: 10px; }
+    .report-card img { width: 100%; max-height: 260px; object-fit: contain; border-radius: 6px; border: 1px solid #262626; background: #000000; margin-top: 8px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.9); z-index: 120; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { width: 100%; max-width: 780px; background: #050505; border: 1px solid #333333; border-radius: 10px; padding: 18px; max-height: 92vh; overflow-y: auto; }
+    .duty-widget { position: fixed; bottom: 14px; right: 14px; width: 255px; z-index: 85; background: #050505; border: 1px solid #262626; border-radius: 8px; overflow: hidden; }
+    .duty-head { background: #0a0a0a; border-bottom: 1px solid #1a1a1a; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; font-weight: 700; }
+    .duty-body { padding: 9px; max-height: 220px; overflow-y: auto; }
+    .duty-row { display: flex; justify-content: space-between; align-items: center; background: #000000; border: 1px solid #1a1a1a; border-radius: 6px; padding: 6px 8px; margin-bottom: 5px; font-size: 11px; }
+    .freq-tag { font-family: ui-monospace, monospace; background: #141414; color: #ffffff; border: 1px solid #333333; padding: 1px 6px; border-radius: 4px; font-size: 10px; }
+    .notif-badge { background: #ffffff; color: #000000; border-radius: 999px; padding: 1px 6px; font-size: 10px; font-weight: 800; }
   </style>
 </head>
 <body>
   <div id="emergencyBar" class="emergency-bar hidden">
-    <div><span id="alertSectorTag" class="tag st-alert" style="background:#000;">HQ</span> <span id="alertText"></span></div>
+    <div><span id="alertSectorTag" class="tag">HQ</span> <span id="alertText"></span></div>
     <div style="display:flex;gap:6px;">
       <button id="muteAlertBtn" class="secondary" style="padding:3px 9px;font-size:11px;" onclick="toggleMuteSiren()">MUTE</button>
       <button id="clearAlertBtn" class="secondary hidden" style="padding:3px 9px;font-size:11px;" onclick="clearAlert()">CLEAR</button>
@@ -508,48 +576,48 @@ const HTML_PAGE = `<!DOCTYPE html>
   </div>
 
   <div id="loginView" class="portal-shell hidden">
-    <div class="portal-hud-top"><div class="hud-wing-left"></div><div class="hud-center-rail"></div><div class="hud-wing-right"></div></div>
     <main class="portal-main">
       <div class="seal-wrap">
-        <svg viewBox="0 0 120 120" width="96" height="96" fill="none">
-          <circle cx="60" cy="60" r="52" stroke="#eab308" stroke-width="2.5" stroke-dasharray="3 2"/>
-          <path d="M60 28L82 37V58C82 74 72 85 60 92C48 85 38 74 38 58V37L60 28Z" fill="#0f172a" stroke="#eab308" stroke-width="2"/>
-          <text x="60" y="65" text-anchor="middle" fill="#facc15" font-size="16" font-weight="900">FBI</text>
+        <svg viewBox="0 0 120 120" width="64" height="64" fill="none">
+          <circle cx="60" cy="60" r="50" stroke="#ffffff" stroke-width="2"/>
+          <path d="M60 28L82 37V58C82 74 72 85 60 92C48 85 38 74 38 58V37L60 28Z" fill="#000000" stroke="#ffffff" stroke-width="2"/>
+          <text x="60" y="66" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="900">FBI</text>
         </svg>
       </div>
-      <h1 class="brand-title">FBI <span>COMMAND</span></h1>
-      <div class="brand-sub">NATIONAL CONTROL SYSTEM</div>
-      <div class="portal-card-frame">
-        <div class="portal-card">
-          <h2 style="text-align:center;margin:0 0 4px;letter-spacing:2px;font-size:16px;">SECURE ACCESS PORTAL</h2>
-          <div style="text-align:center;color:#94a3b8;font-size:12px;margin-bottom:16px;">Sign in to continue</div>
-          <div class="field-wrap"><span class="field-icon">👤</span><input id="loginUser" class="portal-input" placeholder="Username" autocomplete="username" /></div>
-          <div class="field-wrap"><span class="field-icon">🔑</span><input id="loginPass" class="portal-input" type="password" placeholder="Password" autocomplete="current-password" /><button type="button" class="eye-btn" onclick="togglePassVisibility()">👁</button></div>
-          <button class="signin-btn" onclick="login()">↪ Sign In</button>
-          <div id="loginErr" style="color:#f87171;font-size:12px;text-align:center;margin-top:8px;"></div>
-          <div class="socials-row">
-            <a class="social-pill" href="https://discord.com" target="_blank" rel="noopener">Discord</a>
-            <a class="social-pill" href="https://tiktok.com" target="_blank" rel="noopener">TikTok</a>
-            <a class="social-pill" href="https://youtube.com" target="_blank" rel="noopener">YouTube</a>
-          </div>
+      <h1 class="brand-title">FBI COMMAND</h1>
+      <div class="brand-sub">BLACK OPS CONTROL SYSTEM</div>
+      <div class="portal-card">
+        <div class="field-wrap">
+          <input id="loginUser" class="portal-input" placeholder="Username" autocomplete="username" />
         </div>
+        <div class="field-wrap">
+          <input id="loginPass" class="portal-input" type="password" placeholder="Password" autocomplete="current-password" />
+          <button type="button" class="eye-btn" onclick="togglePassVisibility()">◉</button>
+        </div>
+        <button class="signin-btn" onclick="login()">Sign In</button>
+        <div id="loginErr" style="color:#a3a3a3;font-size:12px;text-align:center;margin-top:10px;"></div>
       </div>
     </main>
     <footer class="portal-footer">
-      <div>FBI COMMAND • NATIONAL CONTROL SYSTEM</div>
-      <div>LOYALTY • DISCIPLINE • JUSTICE</div>
-      <div class="status-online">● SYSTEM ONLINE</div>
+      <div>FBI COMMAND</div>
+      <div>PURE BLACK EDITION</div>
+      <div>ONLINE</div>
     </footer>
   </div>
 
   <div id="appView" class="hidden">
     <header class="topbar">
-      <div class="topbar-left"><button class="mobile-menu-btn" onclick="toggleSidebar()">≡</button><span>FBI COMMAND</span><span class="tag st-ok">ONLINE</span></div>
+      <div class="topbar-left">
+        <button class="mobile-menu-btn secondary" onclick="toggleSidebar()">≡</button>
+        <span>FBI COMMAND</span>
+        <span class="tag st-ok">ONLINE</span>
+      </div>
       <div class="topbar-right">
         <button class="secondary" style="padding:5px 10px;" onclick="openTab('questionnaires')">FORMS</button>
         <button class="secondary" style="padding:5px 10px;" onclick="openTab('federal_badge')">BADGE</button>
         <button class="secondary" style="padding:5px 10px;" onclick="openTab('notifications')">ALERTS <span id="notifCount" class="notif-badge">0</span></button>
-        <span id="topUserName">Agent</span><span class="tag" id="topUserRank">RANK</span>
+        <span id="topUserName">Agent</span>
+        <span class="tag" id="topUserRank">RANK</span>
         <button class="secondary" style="padding:5px 10px;" onclick="logout()">EXIT</button>
       </div>
     </header>
@@ -569,7 +637,7 @@ const HTML_PAGE = `<!DOCTYPE html>
           </div>
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><span>EMERGENCY BROADCAST (10-MIN SIREN)</span></div>
+              <div class="panel-head"><span>EMERGENCY BROADCAST</span></div>
               <div class="form-row"><input id="emSector" placeholder="Sector" /><input id="emMsg" placeholder="Emergency message" /><button class="danger" onclick="sendEmergency()">BROADCAST</button></div>
               <table><thead><tr><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="cmdLogsTable"></tbody></table>
             </div>
@@ -581,7 +649,7 @@ const HTML_PAGE = `<!DOCTYPE html>
         </section>
 
         <section id="tab-questionnaires" class="hidden">
-          <div class="sector-banner"><b>DEPARTMENT QUESTIONNAIRES (9 DEPARTMENTS)</b><span class="tag st-ok">AUTO-ROUTE</span></div>
+          <div class="sector-banner"><b>DEPARTMENT QUESTIONNAIRES</b><span class="tag st-ok">AUTO-ROUTE</span></div>
           <div class="panel">
             <div class="form-row">
               <select id="qDeptSelect" onchange="renderQuestionnairesTab()"></select>
@@ -635,28 +703,31 @@ const HTML_PAGE = `<!DOCTYPE html>
                 <button onclick="submitReportWithImage()">Generate Image & Dispatch</button>
               </div>
               <canvas id="reportCanvas" width="900" height="460" class="hidden"></canvas>
-              <div id="repPreviewWrap" class="hidden"><img id="repPreviewImg" style="width:100%;border-radius:8px;" /></div>
+              <div id="repPreviewWrap" class="hidden"><img id="repPreviewImg" style="width:100%;border-radius:8px;margin-top:8px;" /></div>
             </div>
           </div>
         </section>
 
         <section id="tab-federal_badge" class="hidden">
-          <div class="sector-banner"><b>FEDERAL BADGE BUILDER</b><span class="tag st-ok">OFFICIAL TEMPLATE</span></div>
+          <div class="sector-banner"><b>FEDERAL BADGE BUILDER</b><span class="tag st-ok">AUTO-PREVIEW</span></div>
           <div class="grid-2">
             <div class="panel">
-              <div class="form-row"><input id="bdgFullName" placeholder="Full Name" /><input id="bdgRank" placeholder="Rank" /></div>
-              <div class="form-row"><input id="bdgUnit" placeholder="Unit / Division" /><input id="bdgCode" placeholder="Serial (e.g. FBI-7741)" /></div>
+              <div class="form-row"><input id="bdgFullName" placeholder="Full Name" oninput="renderFederalBadgePreview()" /><input id="bdgRank" placeholder="Rank" oninput="renderFederalBadgePreview()" /></div>
+              <div class="form-row"><input id="bdgUnit" placeholder="Unit / Division" oninput="renderFederalBadgePreview()" /><input id="bdgCode" placeholder="Serial (e.g. FBI-7741)" oninput="renderFederalBadgePreview()" /></div>
               <div class="form-row">
-                <select id="bdgClearance"><option value="FEDERAL-CLASSIFIED">FEDERAL-CLASSIFIED</option><option value="HIGH-COMMAND">HIGH-COMMAND</option><option value="INVESTIGATIONS">INVESTIGATIONS</option><option value="FIELD-OPS">FIELD-OPS</option></select>
-                <input id="bdgDate" type="date" />
+                <select id="bdgClearance" onchange="renderFederalBadgePreview()"><option value="FEDERAL-CLASSIFIED">FEDERAL-CLASSIFIED</option><option value="HIGH-COMMAND">HIGH-COMMAND</option><option value="INVESTIGATIONS">INVESTIGATIONS</option><option value="FIELD-OPS">FIELD-OPS</option></select>
+                <input id="bdgDate" type="date" onchange="renderFederalBadgePreview()" />
               </div>
-              <div class="form-row"><input id="bdgPhotoInput" type="file" accept="image/*" /></div>
+              <div class="form-row" style="align-items:center;">
+                <input id="bdgPhotoInput" type="file" accept="image/*" style="flex:1;" />
+                <button type="button" class="secondary" onclick="clearBadgePhoto()">مسح الصورة</button>
+              </div>
               <div class="form-row">
-                <button onclick="renderFederalBadgePreview()">Preview</button>
-                <button onclick="saveFederalBadge()">Issue & Save</button>
-                <button class="secondary" onclick="downloadFederalBadge()">Download PNG</button>
+                <button type="button" onclick="renderFederalBadgePreview()">تحديث المعاينة</button>
+                <button type="button" onclick="saveFederalBadge()">إصدار وعرض الباج</button>
+                <button type="button" class="secondary" onclick="downloadFederalBadge()">تحميل PNG</button>
               </div>
-              <canvas id="federalBadgeCanvas" width="1200" height="780" style="width:100%;border-radius:10px;border:1px solid #2b3242;"></canvas>
+              <canvas id="federalBadgeCanvas" width="1000" height="600" style="width:100%;border-radius:8px;border:1px solid #262626;background:#000000;"></canvas>
             </div>
             <div class="panel">
               <div class="panel-head"><span>ISSUED BADGES</span></div>
@@ -763,9 +834,9 @@ const HTML_PAGE = `<!DOCTYPE html>
   <div id="reportModal" class="modal-backdrop hidden" onclick="if(event.target===this)this.classList.add('hidden')">
     <div class="modal-box">
       <div class="panel-head"><span id="modalRepTitle">REPORT</span><button class="secondary" onclick="reportModal.classList.add('hidden')">CLOSE</button></div>
-      <div id="modalRepMeta" style="font-size:12px;color:#94a3b8;margin-bottom:8px;"></div>
+      <div id="modalRepMeta" style="font-size:12px;color:#8a8a8a;margin-bottom:10px;"></div>
       <p id="modalRepSummary" style="white-space:pre-wrap;"></p>
-      <img id="modalRepImg" style="width:100%;border-radius:8px;" />
+      <img id="modalRepImg" style="width:100%;border-radius:8px;border:1px solid #262626;background:#000;" />
     </div>
   </div>
 
@@ -783,6 +854,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     let me = null, permissions = {}, unitsData = [], agentsList = [], currentMinistry = "lspd", currentRoom = "all";
     let sirenTimer = null, sirenInterval = null, audioCtx = null, sirenMuted = false, activeAlertId = null;
     let loadedBadgePhotoUrl = "";
+    let cachedBadges = {};
 
     const NAV = [
       ["CORE", [
@@ -820,7 +892,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       return { ok: res.ok, status: res.status, data };
     }
     function canAccess(sec) { if (!sec || !me) return true; if (me.rank === "OWNER") return true; return (permissions[sec] || []).includes(me.rank); }
-    function renderNav() { sidebar.innerHTML = NAV.map(([cat, items]) => \`<div class="nav-cat">\${cat}</div>\${items.map(([key, label, sec]) => { const ok = canAccess(sec); return \`<button class="nav-btn \${ok ? "" : "locked"}" onclick="\${ok ? \`selectNav('\${key}')\` : "alert('Access Denied')"}"><span>\${label}</span><span>\${ok ? "›" : "🔒"}</span></button>\`; }).join("")}\`).join(""); }
+    function renderNav() { sidebar.innerHTML = NAV.map(([cat, items]) => \`<div class="nav-cat">\${cat}</div>\${items.map(([key, label, sec]) => { const ok = canAccess(sec); return \`<button class="nav-btn \${ok ? "" : "locked"}" onclick="\${ok ? \`selectNav('\${key}')\` : "alert('Access Denied')"}"><span>\${label}</span><span>\${ok ? "›" : "—"}</span></button>\`; }).join("")}\`).join(""); }
     function toggleSidebar() { sidebar.classList.toggle("open"); }
     function togglePassVisibility() { loginPass.type = loginPass.type === "password" ? "text" : "password"; }
     function selectNav(key) { sidebar.classList.remove("open"); if (key.startsWith("min:")) { currentMinistry = key.split(":")[1]; openTab("ministry"); } else openTab(key); }
@@ -854,9 +926,9 @@ const HTML_PAGE = `<!DOCTYPE html>
       formEl.setAttribute("dir", "rtl");
       formEl.innerHTML = spec.fields.map((f) => {
         const base = \`data-qkey="\${f.key}" data-qlabel="\${f.label}"\`;
-        if (f.type === "textarea") return \`<div style="grid-column:1/-1;"><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><textarea rows="2" \${base} style="width:100%;"></textarea></div>\`;
-        if (f.type === "select") return \`<div><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><select \${base} style="width:100%;">\${(f.options || []).map((o) => \`<option value="\${o}">\${o}</option>\`).join("")}</select></div>\`;
-        return \`<div><label style="display:block;font-size:12px;color:#cbd5e1;margin-bottom:4px;">\${f.label}</label><input type="\${f.type}" \${base} style="width:100%;" /></div>\`;
+        if (f.type === "textarea") return \`<div style="grid-column:1/-1;"><label style="display:block;font-size:12px;color:#a3a3a3;margin-bottom:4px;">\${f.label}</label><textarea rows="2" \${base} style="width:100%;"></textarea></div>\`;
+        if (f.type === "select") return \`<div><label style="display:block;font-size:12px;color:#a3a3a3;margin-bottom:4px;">\${f.label}</label><select \${base} style="width:100%;">\${(f.options || []).map((o) => \`<option value="\${o}">\${o}</option>\`).join("")}</select></div>\`;
+        return \`<div><label style="display:block;font-size:12px;color:#a3a3a3;margin-bottom:4px;">\${f.label}</label><input type="\${f.type}" \${base} style="width:100%;" /></div>\`;
       }).join("");
       loadQuestionnairesHistory(spec.id);
     }
@@ -895,7 +967,7 @@ const HTML_PAGE = `<!DOCTYPE html>
         const labelMap = Object.fromEntries((spec?.fields || []).map((f) => [f.key, f.label]));
         const entries = Object.entries(row.payload_json || {}).map(([k, v]) => \`<div><b>\${labelMap[k] || k}:</b> \${v || "-"}</div>\`).join("");
         return \`<div class="report-card" dir="rtl"><div style="display:flex;justify-content:space-between;gap:8px;"><b>#\${row.id} — \${row.dept_title}</b><span class="tag">\${row.created_by}</span></div><div style="margin-top:8px;font-size:12px;display:grid;gap:3px;">\${entries}</div></div>\`;
-      }).join("") || "<div style='color:#94a3b8;'>لا توجد نماذج محفوظة لهذا القسم.</div>";
+      }).join("") || "<div style='color:#737373;'>لا توجد نماذج محفوظة لهذا القسم.</div>";
     }
 
     function syncFreqUI() { const h = Boolean(me && me.hide_freq); myFreqPill.innerText = h ? "HIDDEN" : (me?.radio_freq || "1.0"); }
@@ -965,14 +1037,17 @@ const HTML_PAGE = `<!DOCTYPE html>
 
     function generateReportImage(code, type, title, summary) {
       const c = reportCanvas, ctx = c.getContext("2d");
-      ctx.fillStyle = "#06070c"; ctx.fillRect(0, 0, c.width, c.height); ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 4; ctx.strokeRect(14, 14, c.width - 28, c.height - 28);
-      ctx.fillStyle = "#dc2626"; ctx.fillRect(14, 14, c.width - 28, 68); ctx.fillStyle = "#ffffff"; ctx.font = "800 28px system-ui"; ctx.fillText("FBI COMMAND — OFFICIAL REPORT", 36, 58);
-      ctx.fillStyle = "#fca5a5"; ctx.font = "700 18px monospace"; ctx.fillText(\`TYPE: \${type}  |  CODE: \${code || "AUTO"}\`, 36, 122);
-      ctx.fillStyle = "#f8fafc"; ctx.font = "700 24px system-ui"; ctx.fillText(\`TITLE: \${title || "Untitled Report"}\`, 36, 168);
-      ctx.fillStyle = "#cbd5e1"; ctx.font = "500 18px system-ui";
+      ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, c.width, c.height);
+      ctx.strokeStyle = "#333333"; ctx.lineWidth = 3; ctx.strokeRect(16, 16, c.width - 32, c.height - 32);
+      ctx.fillStyle = "#0a0a0a"; ctx.fillRect(16, 16, c.width - 32, 68);
+      ctx.fillStyle = "#ffffff"; ctx.font = "800 26px system-ui"; ctx.fillText("FBI COMMAND — OFFICIAL REPORT", 36, 58);
+      ctx.fillStyle = "#a3a3a3"; ctx.font = "700 18px monospace"; ctx.fillText(\`TYPE: \${type}  |  CODE: \${code || "AUTO"}\`, 36, 122);
+      ctx.fillStyle = "#ffffff"; ctx.font = "700 24px system-ui"; ctx.fillText(\`TITLE: \${title || "Untitled Report"}\`, 36, 168);
+      ctx.fillStyle = "#d4d4d4"; ctx.font = "500 18px system-ui";
       const words = (summary || "").split(" "); let line = "", y = 218;
       for (const w of words) { const test = line + w + " "; if (ctx.measureText(test).width > c.width - 72) { ctx.fillText(line, 36, y); line = w + " "; y += 28; if (y > 370) break; } else line = test; }
-      ctx.fillText(line, 36, y); const url = c.toDataURL("image/png"); repPreviewWrap.classList.remove("hidden"); repPreviewImg.src = url; return url;
+      ctx.fillText(line, 36, y);
+      const url = c.toDataURL("image/png"); repPreviewWrap.classList.remove("hidden"); repPreviewImg.src = url; return url;
     }
     async function submitReportWithImage() {
       const type = repType.value, code = repCode.value || ("REP-" + Date.now().toString().slice(-4)), title = repTitle.value || "MDT Dispatch Report", summary = repSummary.value || "";
@@ -981,52 +1056,196 @@ const HTML_PAGE = `<!DOCTYPE html>
       if (!r.ok) return alert(r.data.error || "Failed"); alert("Routed to " + r.data.room_key); loadCommandCenter();
     }
 
+    // === BADGE PHOTO UPLOAD & PURE BLACK BADGE CANVAS ===
     document.addEventListener("change", (e) => {
-      if (e.target && e.target.id === "bdgPhotoInput" && e.target.files?.[0]) {
-        const reader = new FileReader(); reader.onload = () => { loadedBadgePhotoUrl = reader.result; renderFederalBadgePreview(); }; reader.readAsDataURL(e.target.files[0]);
+      if (e.target && e.target.id === "bdgPhotoInput") {
+        const file = e.target.files && e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const max = 480;
+            const scale = Math.min(1, max / Math.max(img.width, img.height));
+            const tmp = document.createElement("canvas");
+            tmp.width = Math.max(1, Math.round(img.width * scale));
+            tmp.height = Math.max(1, Math.round(img.height * scale));
+            tmp.getContext("2d").drawImage(img, 0, 0, tmp.width, tmp.height);
+            loadedBadgePhotoUrl = tmp.toDataURL("image/jpeg", 0.88);
+            renderFederalBadgePreview();
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
       }
     });
+
+    function clearBadgePhoto() {
+      loadedBadgePhotoUrl = "";
+      const inp = document.getElementById("bdgPhotoInput");
+      if (inp) inp.value = "";
+      renderFederalBadgePreview();
+    }
+
     function drawImageCover(ctx, img, x, y, w, h) {
       const ir = img.width / img.height, br = w / h;
       let sx = 0, sy = 0, sw = img.width, sh = img.height;
-      if (ir > br) { sw = img.height * br; sx = (img.width - sw) / 2; } else { sh = img.width / br; sy = (img.height - sh) / 2; }
+      if (ir > br) { sw = img.height * br; sx = (img.width - sw) / 2; }
+      else { sh = img.width / br; sy = (img.height - sh) / 2; }
       ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
     }
+
     function renderFederalBadgePreview() {
       return new Promise((resolve) => {
-        const canvas = document.getElementById("federalBadgeCanvas"), ctx = canvas.getContext("2d"), bg = new Image();
-        const drawFields = () => {
-          ctx.fillStyle = "#090d16"; ctx.font = "900 32px system-ui, sans-serif"; ctx.textBaseline = "middle";
-          ctx.fillText((bdgFullName.value || me?.full_name || me?.username || "AGENT").toUpperCase(), 265, 488);
-          ctx.fillText((bdgRank.value || me?.rank || "SPECIAL AGENT").toUpperCase(), 265, 546);
-          ctx.fillText((bdgUnit.value || me?.division || "FIELD OPS").toUpperCase(), 265, 604);
-          const codeVal = (bdgCode.value || "FBI-0001").toUpperCase(), clearanceVal = (bdgClearance.value || "FEDERAL-CLASSIFIED").toUpperCase(), dateVal = bdgDate.value || new Date().toISOString().slice(0, 10);
-          ctx.fillStyle = "rgba(5,6,9,0.88)"; ctx.fillRect(24, 18, canvas.width - 48, 42); ctx.strokeStyle = "#dc2626"; ctx.lineWidth = 2; ctx.strokeRect(24, 18, canvas.width - 48, 42);
-          ctx.fillStyle = "#f8fafc"; ctx.font = "700 18px ui-monospace, monospace"; ctx.fillText(\`SERIAL: \${codeVal}   |   CLEARANCE: \${clearanceVal}   |   ISSUED: \${dateVal}\`, 42, 40);
-          if (loadedBadgePhotoUrl) {
-            const photo = new Image();
-            photo.onload = () => { ctx.save(); ctx.beginPath(); ctx.roundRect(74, 456, 118, 152, 10); ctx.clip(); drawImageCover(ctx, photo, 74, 456, 118, 152); ctx.restore(); resolve(canvas.toDataURL("image/png")); };
-            photo.src = loadedBadgePhotoUrl;
-          } else resolve(canvas.toDataURL("image/png"));
-        };
-        bg.onload = () => { ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(bg, 0, 0, canvas.width, canvas.height); drawFields(); };
-        bg.onerror = () => { ctx.fillStyle = "#090b10"; ctx.fillRect(0, 0, canvas.width, canvas.height); drawFields(); };
-        bg.src = "/badge.png?v=" + Date.now();
+        const canvas = document.getElementById("federalBadgeCanvas");
+        if (!canvas) return resolve("");
+        const ctx = canvas.getContext("2d");
+
+        // Pure black federal ID layout (no external image required)
+        ctx.fillStyle = "#000000";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        ctx.strokeStyle = "#333333";
+        ctx.lineWidth = 3;
+        ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
+
+        ctx.fillStyle = "#0a0a0a";
+        ctx.fillRect(20, 20, canvas.width - 40, 110);
+        ctx.strokeStyle = "#262626";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(20, 130);
+        ctx.lineTo(canvas.width - 20, 130);
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "900 34px system-ui, sans-serif";
+        ctx.textBaseline = "middle";
+        ctx.fillText("FEDERAL BUREAU OF INVESTIGATION", 54, 62);
+        ctx.fillStyle = "#8a8a8a";
+        ctx.font = "600 16px ui-monospace, monospace";
+        ctx.fillText("OFFICIAL FEDERAL CREDENTIALS  •  BLACK OPS DIVISION", 54, 102);
+
+        const nameVal = (document.getElementById("bdgFullName")?.value || me?.full_name || me?.username || "AGENT").toUpperCase();
+        const rankVal = (document.getElementById("bdgRank")?.value || me?.rank || "SPECIAL AGENT").toUpperCase();
+        const unitVal = (document.getElementById("bdgUnit")?.value || me?.division || "FIELD OPS").toUpperCase();
+        const codeVal = (document.getElementById("bdgCode")?.value || "FBI-0001").toUpperCase();
+        const clearanceVal = (document.getElementById("bdgClearance")?.value || "FEDERAL-CLASSIFIED").toUpperCase();
+        const dateVal = document.getElementById("bdgDate")?.value || new Date().toISOString().slice(0, 10);
+
+        // Photo Frame
+        ctx.fillStyle = "#0a0a0a";
+        ctx.fillRect(54, 170, 240, 300);
+        ctx.strokeStyle = "#404040";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(54, 170, 240, 300);
+
+        // Text Fields
+        const startX = 340;
+        const rows = [
+          ["AGENT NAME", nameVal, 198],
+          ["RANK / TITLE", rankVal, 278],
+          ["UNIT / DIVISION", unitVal, 358],
+          ["CLEARANCE LEVEL", clearanceVal, 438]
+        ];
+        rows.forEach(([label, val, y]) => {
+          ctx.fillStyle = "#737373";
+          ctx.font = "700 13px ui-monospace, monospace";
+          ctx.fillText(label, startX, y - 22);
+          ctx.fillStyle = "#ffffff";
+          ctx.font = "800 28px system-ui, sans-serif";
+          ctx.fillText(val, startX, y + 10);
+        });
+
+        // Bottom Bar
+        ctx.fillStyle = "#0a0a0a";
+        ctx.fillRect(20, canvas.height - 86, canvas.width - 40, 66);
+        ctx.fillStyle = "#d4d4d4";
+        ctx.font = "700 16px ui-monospace, monospace";
+        ctx.fillText(\`SERIAL: \${codeVal}     |     ISSUED: \${dateVal}     |     STATUS: ACTIVE\`, 54, canvas.height - 52);
+
+        const finish = () => resolve(canvas.toDataURL("image/png"));
+        if (loadedBadgePhotoUrl) {
+          const photo = new Image();
+          photo.onload = () => {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(56, 172, 236, 296);
+            ctx.clip();
+            drawImageCover(ctx, photo, 56, 172, 236, 296);
+            ctx.restore();
+            finish();
+          };
+          photo.onerror = finish;
+          photo.src = loadedBadgePhotoUrl;
+        } else {
+          ctx.fillStyle = "#525252";
+          ctx.font = "700 16px ui-monospace, monospace";
+          ctx.textAlign = "center";
+          ctx.fillText("NO PHOTO", 174, 320);
+          ctx.textAlign = "left";
+          finish();
+        }
       });
     }
+
     async function saveFederalBadge() {
+      const fullName = (bdgFullName.value || me?.full_name || me?.username || "AGENT").trim();
+      const rankTitle = (bdgRank.value || me?.rank || "SPECIAL AGENT").trim();
+      const unitName = (bdgUnit.value || me?.division || "FIELD OPS").trim();
+      bdgFullName.value = fullName;
+      bdgRank.value = rankTitle;
+      bdgUnit.value = unitName;
+
       const badgeImageUrl = await renderFederalBadgePreview();
-      const r = await api("/api/badges", "POST", { badge_code: bdgCode.value.trim(), full_name: bdgFullName.value.trim(), rank_title: bdgRank.value.trim(), unit_name: bdgUnit.value.trim(), clearance_level: bdgClearance.value, issued_date: bdgDate.value, photo_data_url: loadedBadgePhotoUrl, badge_image_url: badgeImageUrl });
-      if (!r.ok) return alert(r.data.error || "Failed to save badge"); alert("Badge issued: " + r.data.badge_code); loadBadges();
+      const r = await api("/api/badges", "POST", {
+        badge_code: bdgCode.value.trim(),
+        full_name: fullName,
+        rank_title: rankTitle,
+        unit_name: unitName,
+        clearance_level: bdgClearance.value,
+        issued_date: bdgDate.value,
+        photo_data_url: loadedBadgePhotoUrl,
+        badge_image_url: badgeImageUrl
+      });
+      if (!r.ok) return alert(r.data.error || "فشل حفظ الباج");
+      await loadBadges();
+      showArchivedBadge(badgeImageUrl, r.data.badge_code);
     }
-    async function downloadFederalBadge() { const url = await renderFederalBadgePreview(); const a = document.createElement("a"); a.href = url; a.download = (bdgCode.value || "federal-badge") + ".png"; a.click(); }
+
+    async function downloadFederalBadge() {
+      const url = await renderFederalBadgePreview();
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = (bdgCode.value || "federal-badge") + ".png";
+      a.click();
+    }
+
     async function loadBadges() {
       if (!bdgDate.value) bdgDate.value = new Date().toISOString().slice(0, 10);
       renderFederalBadgePreview();
-      const r = await api("/api/badges"); if (!r.ok) return;
-      badgesArchiveTable.innerHTML = (r.data || []).map((b) => \`<tr><td><b>\${b.badge_code}</b></td><td>\${b.full_name}</td><td>\${b.rank_title}</td><td>\${b.unit_name}</td><td><button class="secondary" style="padding:3px 8px;font-size:10px;" onclick='showArchivedBadge(\${JSON.stringify(b.badge_image_url || "")},\${JSON.stringify(b.badge_code)})'>View</button></td></tr>\`).join("");
+      const r = await api("/api/badges");
+      if (!r.ok) return;
+      cachedBadges = {};
+      (r.data || []).forEach((b) => { cachedBadges[b.id] = b; });
+      badgesArchiveTable.innerHTML = (r.data || []).map((b) =>
+        \`<tr><td><b>\${b.badge_code}</b></td><td>\${b.full_name}</td><td>\${b.rank_title}</td><td>\${b.unit_name}</td><td><button type="button" class="secondary" style="padding:3px 8px;font-size:10px;" onclick="viewBadgeById(\${b.id})">View</button></td></tr>\`
+      ).join("");
     }
-    function showArchivedBadge(imgUrl, code) { if (!imgUrl) return alert("No image"); modalRepTitle.innerText = "FEDERAL BADGE — " + code; modalRepMeta.innerText = "Archived Federal Credentials"; modalRepSummary.innerText = ""; modalRepImg.src = imgUrl; reportModal.classList.remove("hidden"); }
+
+    function viewBadgeById(id) {
+      const b = cachedBadges[id];
+      if (!b || !b.badge_image_url) return alert("لا توجد صورة لهذا الباج");
+      showArchivedBadge(b.badge_image_url, b.badge_code);
+    }
+
+    function showArchivedBadge(imgUrl, code) {
+      modalRepTitle.innerText = "FEDERAL BADGE — " + code;
+      modalRepMeta.innerText = "Issued Federal Credentials";
+      modalRepSummary.innerText = "";
+      modalRepImg.src = imgUrl;
+      reportModal.classList.remove("hidden");
+    }
 
     async function loadCommandCenter() {
       const r = await api("/api/command-summary"); if (!r.ok) return; const d = r.data;
@@ -1037,18 +1256,18 @@ const HTML_PAGE = `<!DOCTYPE html>
     async function loadReportsRoom(room) {
       currentRoom = room; const r = await api("/api/reports-v2?room=" + encodeURIComponent(room));
       if (!r.ok) { reportsFeed.innerHTML = \`<div class="tag st-alert">ACCESS DENIED</div>\`; return; }
-      reportsFeed.innerHTML = (r.data || []).map((x) => \`<div class="report-card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;"><div><b>\${x.report_code}</b> — \${x.title} <span class="tag st-alert">\${x.report_type}</span> <span class="tag">\${x.room_key}</span></div><button class="secondary" style="padding:4px 10px;font-size:11px;" onclick="openReportModal(\${x.id})">Open</button></div><div style="font-size:11.5px;color:#94a3b8;margin-top:4px;">By: \${x.created_by} | \${new Date(x.created_at).toLocaleString()}</div>\${x.image_data_url ? \`<img src="\${x.image_data_url}" alt="Report" />\` : ""}</div>\`).join("") || "<div style='color:#94a3b8'>No reports.</div>";
+      reportsFeed.innerHTML = (r.data || []).map((x) => \`<div class="report-card"><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px;"><div><b>\${x.report_code}</b> — \${x.title} <span class="tag st-alert">\${x.report_type}</span> <span class="tag">\${x.room_key}</span></div><button class="secondary" style="padding:4px 10px;font-size:11px;" onclick="openReportModal(\${x.id})">Open</button></div><div style="font-size:11.5px;color:#8a8a8a;margin-top:4px;">By: \${x.created_by} | \${new Date(x.created_at).toLocaleString()}</div>\${x.image_data_url ? \`<img src="\${x.image_data_url}" alt="Report" />\` : ""}</div>\`).join("") || "<div style='color:#737373'>No reports.</div>";
     }
     async function openReportModal(id) { const r = await api("/api/reports-v2/" + id); if (!r.ok) return alert(r.data.error || "Denied"); const x = r.data; modalRepTitle.innerText = \`\${x.report_code} — \${x.title}\`; modalRepMeta.innerText = \`Type: \${x.report_type} | Room: \${x.room_key} | Author: \${x.created_by}\`; modalRepSummary.innerText = x.summary; modalRepImg.src = x.image_data_url || ""; reportModal.classList.remove("hidden"); }
     async function loadUnits() { const r = await api("/api/units"); unitsData = r.ok ? r.data : []; unitsTable.innerHTML = unitsData.map((u) => \`<tr><td><b>\${u.callsign}</b></td><td><span class="tag \${u.status === "RESPONDING" ? "st-alert" : "st-ok"}">\${u.status}</span></td><td>\${u.sector}</td><td>\${u.speed_mph}</td><td><button class="secondary" style="padding:3px 7px;font-size:10px;" onclick="cycleUnitStatus('\${u.callsign}','\${u.status}')">Cycle</button></td></tr>\`).join(""); drawUnitsMap(); }
-    function drawUnitsMap() { const c = unitMapCanvas, ctx = c.getContext("2d"); ctx.fillStyle = "#06080d"; ctx.fillRect(0, 0, c.width, c.height); ctx.strokeStyle = "rgba(220,38,38,.18)"; for (let x = 0; x < c.width; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke(); } for (let y = 0; y < c.height; y += 55) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke(); } unitsData.forEach((u) => { const px = (u.x_pct / 100) * c.width, py = (u.y_pct / 100) * c.height; ctx.fillStyle = u.status === "RESPONDING" ? "#ef4444" : (u.status === "MOVING" ? "#f97316" : "#64748b"); ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#f1f5f9"; ctx.font = "11px monospace"; ctx.fillText(\`\${u.callsign} [\${u.status}]\`, px + 10, py + 4); }); }
+    function drawUnitsMap() { const c = unitMapCanvas, ctx = c.getContext("2d"); ctx.fillStyle = "#000000"; ctx.fillRect(0, 0, c.width, c.height); ctx.strokeStyle = "#1a1a1a"; for (let x = 0; x < c.width; x += 60) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, c.height); ctx.stroke(); } for (let y = 0; y < c.height; y += 55) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke(); } unitsData.forEach((u) => { const px = (u.x_pct / 100) * c.width, py = (u.y_pct / 100) * c.height; ctx.fillStyle = u.status === "RESPONDING" ? "#ffffff" : "#8a8a8a"; ctx.beginPath(); ctx.arc(px, py, 6, 0, Math.PI * 2); ctx.fill(); ctx.fillStyle = "#ffffff"; ctx.font = "11px monospace"; ctx.fillText(\`\${u.callsign} [\${u.status}]\`, px + 10, py + 4); }); }
     async function handleMapClick(e) { const callsign = unitCallsign.value.trim() || unitsData[0]?.callsign; if (!callsign) return; const rect = unitMapCanvas.getBoundingClientRect(); await api("/api/units", "POST", { callsign, unit_type: unitType.value, status: unitStatus.value, sector: unitSector.value || "LIVE-PIN", speed_mph: Number(unitSpeed.value || 35), x_pct: Math.max(4, Math.min(96, ((e.clientX - rect.left) / rect.width) * 100)), y_pct: Math.max(6, Math.min(94, ((e.clientY - rect.top) / rect.height) * 100)) }); loadUnits(); loadCommandCenter(); }
     async function upsertUnit() { await api("/api/units", "POST", { callsign: unitCallsign.value, unit_type: unitType.value, status: unitStatus.value, sector: unitSector.value || "HQ", speed_mph: Number(unitSpeed.value || 0), x_pct: 50, y_pct: 50 }); loadUnits(); }
     async function cycleUnitStatus(callsign, cur) { await api("/api/units", "POST", { callsign, status: cur === "MOVING" ? "RESPONDING" : (cur === "RESPONDING" ? "STATIONARY" : "MOVING") }); loadUnits(); }
-    async function loadCases() { const r = await api("/api/cases"); const rows = r.data || []; const cols = { OPEN: [], INVESTIGATING: [], CLOSED: [] }; rows.forEach((c) => (cols[c.status] || cols.OPEN).push(c)); casesBoard.innerHTML = Object.entries(cols).map(([status, list]) => \`<div class="case-col"><div class="panel-head"><span>\${status}</span><span class="tag">\${list.length}</span></div>\${list.map((c) => \`<div class="case-card"><b>\${c.case_code}</b> — \${c.title}<div style="font-size:11px;color:#94a3b8;margin:4px 0;">Suspect: \${c.suspect} | \${c.priority}</div><select onchange="setCaseStatus(\${c.id},this.value)"><option \${c.status === "OPEN" ? "selected" : ""}>OPEN</option><option \${c.status === "INVESTIGATING" ? "selected" : ""}>INVESTIGATING</option><option \${c.status === "CLOSED" ? "selected" : ""}>CLOSED</option></select></div>\`).join("")}</div>\`).join(""); }
+    async function loadCases() { const r = await api("/api/cases"); const rows = r.data || []; const cols = { OPEN: [], INVESTIGATING: [], CLOSED: [] }; rows.forEach((c) => (cols[c.status] || cols.OPEN).push(c)); casesBoard.innerHTML = Object.entries(cols).map(([status, list]) => \`<div class="case-col"><div class="panel-head"><span>\${status}</span><span class="tag">\${list.length}</span></div>\${list.map((c) => \`<div class="case-card"><b>\${c.case_code}</b> — \${c.title}<div style="font-size:11px;color:#8a8a8a;margin:4px 0;">Suspect: \${c.suspect} | \${c.priority}</div><select onchange="setCaseStatus(\${c.id},this.value)"><option \${c.status === "OPEN" ? "selected" : ""}>OPEN</option><option \${c.status === "INVESTIGATING" ? "selected" : ""}>INVESTIGATING</option><option \${c.status === "CLOSED" ? "selected" : ""}>CLOSED</option></select></div>\`).join("")}</div>\`).join(""); }
     async function addCase() { await api("/api/cases", "POST", { case_code: caseCode.value, title: caseTitle.value, suspect: caseSuspect.value, priority: casePriority.value }); loadCases(); loadCommandCenter(); }
     async function setCaseStatus(id, status) { await api("/api/cases/" + id, "PATCH", { status }); loadCases(); }
-    async function loadEvidence() { const r = await api("/api/evidence"); evidenceCards.innerHTML = (r.data || []).map((e) => \`<div class="evidence-card"><div style="display:flex;justify-content:space-between;"><b>\${e.tag_code}</b><span class="tag st-ok">\${e.status}</span></div><div style="margin-top:6px;">\${e.item_name}</div><div style="font-size:11px;color:#94a3b8;margin-top:4px;">Case: \${e.case_ref || "-"}<br>Custody: \${e.custody_chain || "-"}</div></div>\`).join("") || "<div style='color:#94a3b8'>Vault empty.</div>"; }
+    async function loadEvidence() { const r = await api("/api/evidence"); evidenceCards.innerHTML = (r.data || []).map((e) => \`<div class="evidence-card"><div style="display:flex;justify-content:space-between;"><b>\${e.tag_code}</b><span class="tag st-ok">\${e.status}</span></div><div style="margin-top:6px;">\${e.item_name}</div><div style="font-size:11px;color:#8a8a8a;margin-top:4px;">Case: \${e.case_ref || "-"}<br>Custody: \${e.custody_chain || "-"}</div></div>\`).join("") || "<div style='color:#737373'>Vault empty.</div>"; }
     async function addEvidence() { await api("/api/evidence", "POST", { tag_code: evTag.value, item_name: evItem.value, case_ref: evCase.value, custody_chain: evCustody.value }); loadEvidence(); }
     async function loadRequests() { const r = await api("/api/requests"); requestsTable.innerHTML = (r.data || []).map((x) => \`<tr><td><b>\${x.req_code}</b></td><td>\${x.req_type}</td><td>\${x.created_by}</td><td>\${x.details}</td><td><span class="tag \${x.status === "APPROVED" ? "st-ok" : "st-alert"}">\${x.status}</span></td><td><button class="secondary" style="padding:2px 6px;font-size:10px;" onclick="reviewReq(\${x.id},'APPROVED')">Approve</button> <button class="danger" style="padding:2px 6px;font-size:10px;" onclick="reviewReq(\${x.id},'DENIED')">Deny</button></td></tr>\`).join(""); }
     async function addRequest() { await api("/api/requests", "POST", { req_code: reqCode.value, req_type: reqType.value, details: reqDetails.value }); loadRequests(); loadCommandCenter(); }
@@ -1061,7 +1280,7 @@ const HTML_PAGE = `<!DOCTYPE html>
     function renderPermissionsEditor() { permsEditor.innerHTML = Object.keys(permissions).map((k) => \`<div class="report-card"><b>\${k}</b><div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;">\${ALL_RANKS.map((rk) => \`<label style="font-size:11px;display:inline-flex;align-items:center;gap:3px;"><input type="checkbox" data-sec="\${k}" value="\${rk}" \${(permissions[k] || []).includes(rk) ? "checked" : ""}/> \${rk}</label>\`).join("")}</div></div>\`).join(""); }
     async function savePermissions() { const next = {}; document.querySelectorAll("#permsEditor input[type=checkbox]").forEach((cb) => { const s = cb.dataset.sec; if (!next[s]) next[s] = []; if (cb.checked) next[s].push(cb.value); }); const r = await api("/api/permissions", "POST", { permissions: next }); if (r.ok) { permissions = next; renderNav(); alert("Permissions saved."); } }
     async function loadLogs() { const r = await api("/api/logs"); logsTable.innerHTML = (r.data || []).map((x) => \`<tr><td>\${new Date(x.created_at).toLocaleTimeString()}</td><td>\${x.actor}</td><td><span class="tag">\${x.action}</span></td><td>\${x.details || ""}</td></tr>\`).join(""); }
-    async function loadAgentsRadar() { const r = await api("/api/agents-radar"); agentsList = r.ok ? r.data : []; dutyList.innerHTML = agentsList.map((u) => \`<div class="duty-row"><div><b>\${u.full_name || u.username}</b><br><small style="color:#94a3b8;">\${u.current_sector || "HQ"}</small></div><span class="freq-tag">\${u.radio_freq}</span></div>\`).join(""); if (document.getElementById("agentRadarTable")) agentRadarTable.innerHTML = agentsList.map((u) => \`<tr><td><b>\${u.full_name || u.username}</b></td><td><span class="tag">\${u.rank}</span></td><td><span class="freq-tag">\${u.radio_freq}</span></td><td>\${u.current_sector || "HQ"}</td><td>\${u.coords || "-"}</td></tr>\`).join(""); }
+    async function loadAgentsRadar() { const r = await api("/api/agents-radar"); agentsList = r.ok ? r.data : []; dutyList.innerHTML = agentsList.map((u) => \`<div class="duty-row"><div><b>\${u.full_name || u.username}</b><br><small style="color:#737373;">\${u.current_sector || "HQ"}</small></div><span class="freq-tag">\${u.radio_freq}</span></div>\`).join(""); if (document.getElementById("agentRadarTable")) agentRadarTable.innerHTML = agentsList.map((u) => \`<tr><td><b>\${u.full_name || u.username}</b></td><td><span class="tag">\${u.rank}</span></td><td><span class="freq-tag">\${u.radio_freq}</span></td><td>\${u.current_sector || "HQ"}</td><td>\${u.coords || "-"}</td></tr>\`).join(""); }
     async function updateMyLocation() { await api("/api/my-location", "POST", { current_sector: mySectorInput.value, coords: myCoordsInput.value }); loadAgentsRadar(); }
     async function toggleMyFreqVisibility() { const nextHide = !Boolean(me && me.hide_freq); const r = await api("/api/my-freq", "POST", { radio_freq: me?.radio_freq || "1.0", hide_freq: nextHide }); if (r.ok) { me.hide_freq = nextHide; syncFreqUI(); loadAgentsRadar(); } }
     async function quickSetFreq(radio_freq) { const r = await api("/api/my-freq", "POST", { radio_freq, hide_freq: Boolean(me && me.hide_freq) }); if (r.ok) { me.radio_freq = radio_freq; syncFreqUI(); loadAgentsRadar(); } }
@@ -1083,10 +1302,10 @@ const server = http.createServer(async (req, res) => {
   const url = urlObj.pathname;
 
   if (url === "/login-bg.png" && req.method === "GET") {
-    return serveImageFile(res, ["login-bg.jpeg", "login-bg.jpg", "login-bg.png", "rn_image_picker_lib_temp_8e9c85c0d-8135-425e-b264-cd832c023c0d.jpeg"], LOGIN_BG_URL);
+    return serveImageFile(res, ["login-bg.jpeg", "login-bg.jpg", "login-bg.png"], LOGIN_BG_URL);
   }
   if (url === "/badge.png" && req.method === "GET") {
-    return serveImageFile(res, ["fbi-badge.webp", "badge.webp", "fbi-badge.png", "badge.png", "D048196D-C2CD-4B37-9DA1-8FBC6B69904E.webp"], BADGE_BG_URL);
+    return serveImageFile(res, ["fbi-badge.webp", "badge.webp", "fbi-badge.png", "badge.png"], BADGE_BG_URL);
   }
   if (url === "/" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -1312,4 +1531,4 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); sendJson(res, 500, { error: "Server error" }); }
 });
 
-initDB().then(() => server.listen(PORT, () => console.log("FBI Command v7 bundled + 9 questionnaires running on port", PORT)));
+initDB().then(() => server.listen(PORT, () => console.log("FBI Command Black Edition running on port", PORT)));
