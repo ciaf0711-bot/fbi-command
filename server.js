@@ -7,6 +7,8 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const OWNER_USER = process.env.OWNER_USER || "owner";
 const OWNER_PASS = process.env.OWNER_PASS || "FBI@2026";
 const APP_VERSION = process.env.APP_VERSION || "2.0.0-NATIONAL";
+const TIKTOK_URL = process.env.TIKTOK_URL || "https://www.tiktok.com/";
+const DISCORD_URL = process.env.DISCORD_URL || "https://discord.com/";
 
 if (!DATABASE_URL) {
   console.error("Missing DATABASE_URL environment variable.");
@@ -239,6 +241,11 @@ function parseCookies(req) {
   return out;
 }
 
+function isHttpsRequest(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "").toLowerCase();
+  return proto === "https" || Boolean(req.socket && req.socket.encrypted);
+}
+
 function sendJson(res, status, payload, extraHeaders = {}) {
   res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", ...extraHeaders });
   res.end(JSON.stringify(payload));
@@ -394,13 +401,22 @@ async function initDB() {
     );
   }
 
-  const ownerCheck = await pool.query("SELECT id FROM nc_users WHERE username = $1", [OWNER_USER]);
+  const ownerCheck = await pool.query("SELECT id, password_hash, status, role FROM nc_users WHERE LOWER(username) = LOWER($1)", [OWNER_USER]);
+  const freshHash = hashPassword(OWNER_PASS);
   if (!ownerCheck.rows.length) {
     await pool.query(
       `INSERT INTO nc_users (username, full_name, password_hash, role, verified, status)
        VALUES ($1, 'National Owner', $2, 'OWNER', TRUE, 'ACTIVE')`,
-      [OWNER_USER, hashPassword(OWNER_PASS)]
+      [OWNER_USER, freshHash]
     );
+  } else {
+    const existing = ownerCheck.rows[0];
+    if (!verifyPassword(OWNER_PASS, existing.password_hash) || existing.status !== "ACTIVE" || existing.role !== "OWNER") {
+      await pool.query(
+        `UPDATE nc_users SET password_hash = $1, status = 'ACTIVE', role = 'OWNER', verified = TRUE, updated_at = NOW() WHERE id = $2`,
+        [freshHash, existing.id]
+      );
+    }
   }
 }
 
@@ -442,6 +458,10 @@ function hasRole(userRole, requiredRole) {
   return (ROLE_LEVEL[userRole] || 0) >= (ROLE_LEVEL[requiredRole] || 99);
 }
 
+function escapeHtmlAttr(val) {
+  return String(val || "").replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+}
+
 const HTML_PAGE = `<!DOCTYPE html>
 <html lang="en" dir="ltr">
 <head>
@@ -464,7 +484,6 @@ const HTML_PAGE = `<!DOCTYPE html>
     body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; overflow-x: hidden; }
     .hidden { display: none !important; }
 
-    /* Animated yellow FBI backdrop moving up and down */
     .fbi-motion-layer {
       position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
       background: radial-gradient(circle at 50% 15%, rgba(127, 29, 29, 0.22), transparent 55%), #000000;
@@ -488,9 +507,17 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
 
     .login-wrap { position: relative; z-index: 2; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .login-card { width: 100%; max-width: 400px; background: rgba(9, 9, 11, 0.96); border: 1px solid var(--crimson); border-radius: 10px; padding: 24px; }
+    .login-card { width: 100%; max-width: 420px; background: rgba(9, 9, 11, 0.96); border: 1px solid var(--crimson); border-radius: 10px; padding: 24px; }
     .login-card h1 { margin: 0 0 6px; color: var(--yellow); font-size: 20px; letter-spacing: 1.5px; }
-    .login-card p { margin: 0 0 18px; color: var(--muted); font-size: 12px; }
+    .login-card p { margin: 0 0 14px; color: var(--muted); font-size: 12px; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 12px; }
+    .social-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .social-link {
+      display: flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 9px 10px; border-radius: 6px; border: 1px solid var(--border);
+      background: #070709; color: var(--yellow); text-decoration: none; font-size: 12px; font-weight: 700;
+    }
+    .social-link:hover { border-color: var(--crimson-hi); background: var(--surface-2); }
 
     input, select, textarea, button {
       width: 100%; padding: 9px 11px; border-radius: 6px;
@@ -543,16 +570,35 @@ const HTML_PAGE = `<!DOCTYPE html>
   <div class="corner-brand">FBI COMMAND</div>
 
   <div id="loginView" class="login-wrap">
-    <form class="login-card" onsubmit="handleLogin(event)">
+    <div class="login-card">
       <h1>FBI COMMAND</h1>
       <p>NATIONAL CONTROL — Independent Web Portal</p>
-      <div style="display:grid;gap:10px;">
-        <input id="loginUser" placeholder="Username" required autocomplete="username" />
+
+      <div class="auth-tabs">
+        <button type="button" id="tabLoginBtn" onclick="switchAuthMode('login')">Sign In</button>
+        <button type="button" id="tabRegBtn" class="ghost" onclick="switchAuthMode('register')">Create Account</button>
+      </div>
+
+      <form id="loginForm" onsubmit="handleLogin(event)" style="display:grid;gap:10px;">
+        <input id="loginUser" placeholder="Username (e.g. owner)" required autocomplete="username" />
         <input id="loginPass" type="password" placeholder="Password" required autocomplete="current-password" />
         <button type="submit">Sign In</button>
-        <div id="loginErr" style="color:#f87171;font-size:12px;"></div>
+      </form>
+
+      <form id="registerForm" class="hidden" onsubmit="handleRegister(event)" style="display:grid;gap:10px;">
+        <input id="regFullName" placeholder="Full Name" required />
+        <input id="regUser" placeholder="Username (3-40 chars)" required />
+        <input id="regPass" type="password" placeholder="Password (min 6 chars)" required />
+        <button type="submit">Register Account</button>
+      </form>
+
+      <div id="loginErr" style="color:#f87171;font-size:12px;margin-top:10px;"></div>
+
+      <div class="social-row">
+        <a class="social-link" href="${escapeHtmlAttr(TIKTOK_URL)}" target="_blank" rel="noopener noreferrer">TikTok Account</a>
+        <a class="social-link" href="${escapeHtmlAttr(DISCORD_URL)}" target="_blank" rel="noopener noreferrer">Discord Server</a>
       </div>
-    </form>
+    </div>
   </div>
 
   <div id="appView" class="shell hidden">
@@ -672,11 +718,32 @@ const HTML_PAGE = `<!DOCTYPE html>
       return { ok: res.ok, status: res.status, data };
     }
 
+    function switchAuthMode(mode) {
+      loginErr.textContent = "";
+      const isReg = mode === "register";
+      loginForm.classList.toggle("hidden", isReg);
+      registerForm.classList.toggle("hidden", !isReg);
+      tabLoginBtn.classList.toggle("ghost", isReg);
+      tabRegBtn.classList.toggle("ghost", !isReg);
+    }
+
     async function handleLogin(e) {
       e.preventDefault();
       loginErr.textContent = "";
       const r = await api("/api/auth/login", "POST", { username: loginUser.value.trim(), password: loginPass.value });
       if (!r.ok) { loginErr.textContent = r.data.error || "Authentication failed"; return; }
+      await boot();
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      loginErr.textContent = "";
+      const r = await api("/api/auth/register", "POST", {
+        full_name: regFullName.value.trim(),
+        username: regUser.value.trim(),
+        password: regPass.value
+      });
+      if (!r.ok) { loginErr.textContent = r.data.error || "Registration failed"; return; }
       await boot();
     }
 
@@ -826,6 +893,23 @@ const HTML_PAGE = `<!DOCTYPE html>
 </body>
 </html>`;
 
+async function createSessionForUser(req, user) {
+  const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
+  const ua = req.headers["user-agent"] || "";
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashToken(rawToken);
+  await pool.query(
+    "INSERT INTO nc_sessions (user_id, token_hash, ip_address, user_agent, expires_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '24 hours')",
+    [user.id, tokenHash, String(ip), String(ua)]
+  );
+  const secureFlag = isHttpsRequest(req) ? "; Secure" : "";
+  return {
+    ip,
+    ua,
+    cookie: `nc_session=${rawToken}; HttpOnly; Path=/; SameSite=Lax${secureFlag}; Max-Age=86400`
+  };
+}
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const pathname = urlObj.pathname;
@@ -838,28 +922,53 @@ const server = http.createServer(async (req, res) => {
 
     if (pathname === "/api/auth/login" && req.method === "POST") {
       const { username, password } = await parseBody(req);
-      const q = await pool.query("SELECT * FROM nc_users WHERE username = $1", [String(username || "").trim()]);
+      const cleanUser = String(username || "").trim();
+      const q = await pool.query("SELECT * FROM nc_users WHERE LOWER(username) = LOWER($1) LIMIT 1", [cleanUser]);
       const user = q.rows[0];
       const ip = req.headers["x-forwarded-for"] || req.socket.remoteAddress || "";
       const ua = req.headers["user-agent"] || "";
 
-      if (!user || user.status !== "ACTIVE" || !verifyPassword(password, user.password_hash)) {
-        await pool.query("INSERT INTO nc_login_history (user_id, username, success, ip_address, user_agent) VALUES ($1,$2,FALSE,$3,$4)", [user?.id || null, String(username || ""), String(ip), String(ua)]);
-        return sendJson(res, 401, { error: "Invalid credentials" });
+      if (!user || !verifyPassword(password, user.password_hash)) {
+        await pool.query("INSERT INTO nc_login_history (user_id, username, success, ip_address, user_agent) VALUES ($1,$2,FALSE,$3,$4)", [user?.id || null, cleanUser, String(ip), String(ua)]);
+        return sendJson(res, 401, { error: "Invalid username or password" });
+      }
+      if (user.status !== "ACTIVE") {
+        await pool.query("INSERT INTO nc_login_history (user_id, username, success, ip_address, user_agent) VALUES ($1,$2,FALSE,$3,$4)", [user.id, user.username, String(ip), String(ua)]);
+        return sendJson(res, 403, { error: "Account is inactive" });
       }
 
-      const rawToken = crypto.randomBytes(32).toString("hex");
-      const tokenHash = hashToken(rawToken);
-      await pool.query(
-        "INSERT INTO nc_sessions (user_id, token_hash, ip_address, user_agent, expires_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '24 hours')",
-        [user.id, tokenHash, String(ip), String(ua)]
-      );
-      await pool.query("INSERT INTO nc_login_history (user_id, username, success, ip_address, user_agent) VALUES ($1,$2,TRUE,$3,$4)", [user.id, user.username, String(ip), String(ua)]);
-      await addAudit("login-history", null, user.username, "LOGIN", `IP=${ip}`);
+      const sess = await createSessionForUser(req, user);
+      await pool.query("INSERT INTO nc_login_history (user_id, username, success, ip_address, user_agent) VALUES ($1,$2,TRUE,$3,$4)", [user.id, user.username, String(sess.ip), String(sess.ua)]);
+      await addAudit("login-history", null, user.username, "LOGIN", `IP=${sess.ip}`);
 
-      return sendJson(res, 200, { ok: true, role: user.role }, {
-        "Set-Cookie": `nc_session=${rawToken}; HttpOnly; Path=/; SameSite=Lax; Max-Age=86400`
-      });
+      return sendJson(res, 200, { ok: true, role: user.role }, { "Set-Cookie": sess.cookie });
+    }
+
+    if (pathname === "/api/auth/register" && req.method === "POST") {
+      const { username, full_name, password } = await parseBody(req);
+      const cleanUser = String(username || "").trim();
+      const cleanName = String(full_name || "").trim();
+      const rawPass = String(password || "");
+      if (!/^[a-zA-Z0-9._-]{3,40}$/.test(cleanUser)) {
+        return sendJson(res, 400, { error: "Username must be 3-40 alphanumeric characters" });
+      }
+      if (rawPass.length < 6) {
+        return sendJson(res, 400, { error: "Password must be at least 6 characters" });
+      }
+      const exists = await pool.query("SELECT id FROM nc_users WHERE LOWER(username) = LOWER($1)", [cleanUser]);
+      if (exists.rows.length) {
+        return sendJson(res, 409, { error: "Username already exists" });
+      }
+      const ins = await pool.query(
+        `INSERT INTO nc_users (username, full_name, password_hash, role, verified, status)
+         VALUES ($1,$2,$3,'MEMBER',FALSE,'ACTIVE')
+         RETURNING id, username, role`,
+        [cleanUser, cleanName || cleanUser, hashPassword(rawPass)]
+      );
+      const newUser = ins.rows[0];
+      const sess = await createSessionForUser(req, newUser);
+      await addAudit("account-management", newUser.id, newUser.username, "REGISTER", "Self-registered MEMBER");
+      return sendJson(res, 201, { ok: true, role: newUser.role }, { "Set-Cookie": sess.cookie });
     }
 
     const user = await getAuthUser(req);
