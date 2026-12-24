@@ -389,7 +389,42 @@ function canReadRoom(rank, roomKey) {
   return canAccessSector(rank, "reports");
 }
 
-function serveImageFile(res, names, remoteUrl = "") {
+const BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="42%" r="65%">
+      <stop offset="0%" stop-color="#17347a"/>
+      <stop offset="52%" stop-color="#050811"/>
+      <stop offset="100%" stop-color="#000000"/>
+    </radialGradient>
+  </defs>
+  <rect width="1600" height="900" fill="url(#bgGlow)"/>
+  <g stroke="#2563eb" stroke-opacity="0.16" fill="none">
+    <circle cx="800" cy="450" r="320" stroke-width="2"/>
+    <circle cx="800" cy="450" r="245" stroke-width="1.5" stroke-dasharray="10 10"/>
+    <path d="M0 180H1600M0 720H1600M320 0V900M1280 0V900" stroke-width="1"/>
+  </g>
+  <text x="800" y="485" text-anchor="middle" fill="#3b82f6" fill-opacity="0.16" font-size="220" font-weight="900" font-family="system-ui,sans-serif" letter-spacing="28">FBI</text>
+</svg>`;
+
+const BADGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="600" viewBox="0 0 1000 600">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#091738"/>
+      <stop offset="55%" stop-color="#1d4ed8"/>
+      <stop offset="100%" stop-color="#050811"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="600" rx="22" fill="#040508" stroke="#3b82f6" stroke-width="4"/>
+  <rect x="20" y="20" width="960" height="112" rx="14" fill="url(#hdr)"/>
+  <circle cx="84" cy="76" r="38" fill="#0b1d48" stroke="#93c5fd" stroke-width="3"/>
+  <text x="84" y="84" text-anchor="middle" fill="#ffffff" font-size="24" font-weight="900" font-family="system-ui,sans-serif">FBI</text>
+  <text x="142" y="68" fill="#ffffff" font-size="30" font-weight="900" font-family="system-ui,sans-serif">FEDERAL BUREAU OF INVESTIGATION</text>
+  <text x="142" y="104" fill="#bfdbfe" font-size="16" font-weight="700" font-family="monospace">OFFICIAL FEDERAL CREDENTIALS • COMMAND DIVISION</text>
+  <rect x="52" y="168" width="242" height="304" rx="12" fill="#090c14" stroke="#3b82f6" stroke-width="2"/>
+  <rect x="20" y="508" width="960" height="72" rx="12" fill="#090c14"/>
+</svg>`;
+
+function serveImageFile(res, names, remoteUrl = "", fallbackSvg = "") {
   if (remoteUrl && /^https?:\/\//i.test(remoteUrl)) {
     res.writeHead(302, { Location: remoteUrl });
     return res.end();
@@ -405,6 +440,10 @@ function serveImageFile(res, names, remoteUrl = "") {
         return fs.createReadStream(full).pipe(res);
       }
     }
+  }
+  if (fallbackSvg) {
+    res.writeHead(200, { "Content-Type": "image/svg+xml; charset=utf-8", "Cache-Control": "public, max-age=3600" });
+    return res.end(fallbackSvg);
   }
   return sendJson(res, 404, { error: "Image not found" });
 }
@@ -439,7 +478,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       outline: none;
       text-decoration: none;
     }
-    input:focus, select:focus, textarea:focus { border-color: #ffffff; }
+    input:focus, select:focus, textarea:focus { border-color: #3b82f6; }
     button, a.btn-link {
       background: #ffffff;
       color: #000000;
@@ -452,23 +491,32 @@ const HTML_PAGE = `<!DOCTYPE html>
       justify-content: center;
       gap: 6px;
     }
-    button:hover, a.btn-link:hover { opacity: 0.85; }
+    button:hover, a.btn-link:hover { opacity: 0.88; }
     button.secondary { background: #0a0a0a; border: 1px solid #262626; color: #e5e5e5; }
     button.danger { background: #1a1a1a; border: 1px solid #525252; color: #ffffff; }
 
+    .fbi-blue-emblem {
+      width: 34px;
+      height: 34px;
+      flex: 0 0 auto;
+      filter: drop-shadow(0 0 8px rgba(37, 99, 235, 0.55));
+    }
+
     .emergency-bar {
       position: sticky; top: 0; z-index: 95;
-      background: #111111; border-bottom: 1px solid #ffffff;
+      background: #111111; border-bottom: 1px solid #3b82f6;
       color: #ffffff; padding: 8px 16px;
       display: flex; justify-content: space-between; align-items: center; gap: 10px;
       font-size: 12.5px; font-weight: 700; flex-wrap: wrap;
     }
 
-    /* PURE BLACK LOGIN */
     .portal-shell {
       min-height: 100vh;
       display: flex; flex-direction: column; justify-content: space-between;
-      background: #000000;
+      background:
+        linear-gradient(180deg, rgba(0, 0, 0, 0.68) 0%, rgba(3, 7, 18, 0.82) 55%, rgba(0, 0, 0, 0.94) 100%),
+        url("/login-bg.png") center center / cover no-repeat,
+        #000000;
     }
     .portal-main {
       display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -476,14 +524,14 @@ const HTML_PAGE = `<!DOCTYPE html>
     }
     .seal-wrap {
       width: 96px; height: 96px; border-radius: 50%;
-      border: 1px solid #333333; background: #050505;
+      border: 1px solid #2563eb; background: #050811;
       display: flex; align-items: center; justify-content: center;
       margin-bottom: 16px;
     }
     .brand-title { font-size: 32px; font-weight: 900; letter-spacing: 3px; text-transform: uppercase; margin: 0; color: #ffffff; }
-    .brand-sub { color: #737373; font-size: 11px; letter-spacing: 4px; margin: 6px 0 24px; text-transform: uppercase; }
+    .brand-sub { color: #93c5fd; font-size: 11px; letter-spacing: 4px; margin: 6px 0 24px; text-transform: uppercase; }
     .portal-card {
-      width: 100%; background: #050505; border: 1px solid #1f1f1f;
+      width: 100%; background: rgba(5, 5, 5, 0.94); border: 1px solid #1f2937;
       border-radius: 10px; padding: 28px;
     }
     .field-wrap { position: relative; margin-bottom: 14px; }
@@ -496,7 +544,6 @@ const HTML_PAGE = `<!DOCTYPE html>
       font-size: 11px; color: #525252; flex-wrap: wrap;
     }
 
-    /* LAYOUT */
     .topbar {
       height: 56px; background: #000000; border-bottom: 1px solid var(--border);
       padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
@@ -576,12 +623,21 @@ const HTML_PAGE = `<!DOCTYPE html>
   </div>
 
   <div id="loginView" class="portal-shell hidden">
+    <div style="width:100%;padding:14px 18px;display:flex;align-items:center;gap:10px;">
+      <svg class="fbi-blue-emblem" viewBox="0 0 120 120" aria-label="FBI Emblem">
+        <circle cx="60" cy="60" r="54" fill="#0b1d48" stroke="#3b82f6" stroke-width="4"/>
+        <circle cx="60" cy="60" r="44" fill="none" stroke="#93c5fd" stroke-width="1.5" stroke-dasharray="4 3"/>
+        <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#1d4ed8" stroke="#dbeafe" stroke-width="2.5"/>
+        <text x="60" y="68" text-anchor="middle" fill="#ffffff" font-size="24" font-weight="900" font-family="system-ui,sans-serif">FBI</text>
+      </svg>
+      <span style="font-weight:800;letter-spacing:2px;font-size:13px;">FBI COMMAND</span>
+    </div>
     <main class="portal-main">
       <div class="seal-wrap">
-        <svg viewBox="0 0 120 120" width="64" height="64" fill="none">
-          <circle cx="60" cy="60" r="50" stroke="#ffffff" stroke-width="2"/>
-          <path d="M60 28L82 37V58C82 74 72 85 60 92C48 85 38 74 38 58V37L60 28Z" fill="#000000" stroke="#ffffff" stroke-width="2"/>
-          <text x="60" y="66" text-anchor="middle" fill="#ffffff" font-size="16" font-weight="900">FBI</text>
+        <svg viewBox="0 0 120 120" width="68" height="68" fill="none">
+          <circle cx="60" cy="60" r="52" fill="#0b1d48" stroke="#3b82f6" stroke-width="3"/>
+          <path d="M60 26L86 37V60C86 78 75 90 60 97C45 90 34 78 34 60V37L60 26Z" fill="#1d4ed8" stroke="#dbeafe" stroke-width="2"/>
+          <text x="60" y="67" text-anchor="middle" fill="#ffffff" font-size="20" font-weight="900">FBI</text>
         </svg>
       </div>
       <h1 class="brand-title">FBI COMMAND</h1>
@@ -609,6 +665,12 @@ const HTML_PAGE = `<!DOCTYPE html>
     <header class="topbar">
       <div class="topbar-left">
         <button class="mobile-menu-btn secondary" onclick="toggleSidebar()">≡</button>
+        <svg class="fbi-blue-emblem" viewBox="0 0 120 120" aria-label="FBI Emblem">
+          <circle cx="60" cy="60" r="54" fill="#0b1d48" stroke="#3b82f6" stroke-width="4"/>
+          <circle cx="60" cy="60" r="44" fill="none" stroke="#93c5fd" stroke-width="1.5" stroke-dasharray="4 3"/>
+          <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#1d4ed8" stroke="#dbeafe" stroke-width="2.5"/>
+          <text x="60" y="68" text-anchor="middle" fill="#ffffff" font-size="24" font-weight="900" font-family="system-ui,sans-serif">FBI</text>
+        </svg>
         <span>FBI COMMAND</span>
         <span class="tag st-ok">ONLINE</span>
       </div>
@@ -1056,7 +1118,6 @@ const HTML_PAGE = `<!DOCTYPE html>
       if (!r.ok) return alert(r.data.error || "Failed"); alert("Routed to " + r.data.room_key); loadCommandCenter();
     }
 
-    // === BADGE PHOTO UPLOAD & PURE BLACK BADGE CANVAS ===
     document.addEventListener("change", (e) => {
       if (e.target && e.target.id === "bdgPhotoInput") {
         const file = e.target.files && e.target.files[0];
@@ -1101,17 +1162,16 @@ const HTML_PAGE = `<!DOCTYPE html>
         if (!canvas) return resolve("");
         const ctx = canvas.getContext("2d");
 
-        // Pure black federal ID layout (no external image required)
         ctx.fillStyle = "#000000";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        ctx.strokeStyle = "#333333";
+        ctx.strokeStyle = "#2563eb";
         ctx.lineWidth = 3;
         ctx.strokeRect(20, 20, canvas.width - 40, canvas.height - 40);
 
-        ctx.fillStyle = "#0a0a0a";
+        ctx.fillStyle = "#0b1d48";
         ctx.fillRect(20, 20, canvas.width - 40, 110);
-        ctx.strokeStyle = "#262626";
+        ctx.strokeStyle = "#3b82f6";
         ctx.lineWidth = 1;
         ctx.beginPath();
         ctx.moveTo(20, 130);
@@ -1122,7 +1182,7 @@ const HTML_PAGE = `<!DOCTYPE html>
         ctx.font = "900 34px system-ui, sans-serif";
         ctx.textBaseline = "middle";
         ctx.fillText("FEDERAL BUREAU OF INVESTIGATION", 54, 62);
-        ctx.fillStyle = "#8a8a8a";
+        ctx.fillStyle = "#bfdbfe";
         ctx.font = "600 16px ui-monospace, monospace";
         ctx.fillText("OFFICIAL FEDERAL CREDENTIALS  •  BLACK OPS DIVISION", 54, 102);
 
@@ -1133,14 +1193,12 @@ const HTML_PAGE = `<!DOCTYPE html>
         const clearanceVal = (document.getElementById("bdgClearance")?.value || "FEDERAL-CLASSIFIED").toUpperCase();
         const dateVal = document.getElementById("bdgDate")?.value || new Date().toISOString().slice(0, 10);
 
-        // Photo Frame
         ctx.fillStyle = "#0a0a0a";
         ctx.fillRect(54, 170, 240, 300);
-        ctx.strokeStyle = "#404040";
+        ctx.strokeStyle = "#3b82f6";
         ctx.lineWidth = 2;
         ctx.strokeRect(54, 170, 240, 300);
 
-        // Text Fields
         const startX = 340;
         const rows = [
           ["AGENT NAME", nameVal, 198],
@@ -1157,7 +1215,6 @@ const HTML_PAGE = `<!DOCTYPE html>
           ctx.fillText(val, startX, y + 10);
         });
 
-        // Bottom Bar
         ctx.fillStyle = "#0a0a0a";
         ctx.fillRect(20, canvas.height - 86, canvas.width - 40, 66);
         ctx.fillStyle = "#d4d4d4";
@@ -1302,10 +1359,10 @@ const server = http.createServer(async (req, res) => {
   const url = urlObj.pathname;
 
   if (url === "/login-bg.png" && req.method === "GET") {
-    return serveImageFile(res, ["login-bg.jpeg", "login-bg.jpg", "login-bg.png"], LOGIN_BG_URL);
+    return serveImageFile(res, ["fbi-bg.jpg", "fbi-bg.jpeg", "fbi-bg.png", "login-bg.jpeg", "login-bg.jpg", "login-bg.png"], LOGIN_BG_URL, BG_SVG);
   }
   if (url === "/badge.png" && req.method === "GET") {
-    return serveImageFile(res, ["fbi-badge.webp", "badge.webp", "fbi-badge.png", "badge.png"], BADGE_BG_URL);
+    return serveImageFile(res, ["fbi-badge.webp", "badge.webp", "fbi-badge.png", "badge.png"], BADGE_BG_URL, BADGE_SVG);
   }
   if (url === "/" && req.method === "GET") {
     res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
