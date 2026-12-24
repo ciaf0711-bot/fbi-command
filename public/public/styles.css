@@ -1,1 +1,39 @@
-
+:root{--bg:#050608;--panel:#0c0f15;--card:#10141d;--line:rgba(239,68,68,.38);--red:#ef4444;--gold:#facc15;--green:#22c55e;--text:#f8fafc;--muted:#94a3b8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Inter,system-ui,sans-serif;display:flex;min-height:100vh}
+.sidebar{width:265px;background:#080a0f;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:8px;position:sticky;top:0;height:100vh;overflow-y:auto}
+.sidebar.collapsed{width:70px}.sidebar.collapsed span,.sidebar.collapsed .me-info{display:none}
+.brand{color:var(--gold);font-weight:900;letter-spacing:.08em;padding:10px;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:13px}
+nav{display:flex;flex-direction:column;gap:3px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:7px;color:var(--muted);background:none;border:1px solid transparent;cursor:pointer;text-align:left;font-size:13px}
+.nav-item.active,.nav-item:hover{background:rgba(239,68,68,.15);color:#fff;border-color:var(--line)}
+.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:6px;border-top:1px solid #1b2230;padding-top:10px}
+.me-info{font-size:12px;color:var(--muted)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{display:flex;gap:10px;align-items:center;padding:12px 18px;background:#080a0f;border-bottom:1px solid #1c2230;position:sticky;top:0;z-index:10}
+.search{flex:1;max-width:460px;background:#0f131d;border:1px solid #263044;color:#fff;padding:9px 12px;border-radius:7px}
+.content{padding:18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:12px}
+.agent-card,.panel{background:var(--card);border:1px solid #1f2738;border-radius:10px;padding:15px}
+.agent-card{cursor:pointer;transition:.15s}.agent-card:hover{border-color:var(--red)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
+.on{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.4)}
+.off{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.4)}
+.btn-red,.panic-btn{background:#b91c1c;border:1px solid var(--red);color:#fff;font-weight:700;padding:8px 13px;border-radius:7px;cursor:pointer}
+.btn-ghost{background:#151b27;border:1px solid #2a354b;color:#e2e8f0;padding:8px 12px;border-radius:7px;cursor:pointer}
+.form-grid{display:grid;gap:8px;margin-bottom:14px}
+input,textarea,select{background:#0b0e15;border:1px solid #263147;color:#fff;padding:9px 11px;border-radius:7px;width:100%}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px;border-bottom:1px solid #1d2535;text-align:left}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;z-index:40;padding:16px}
+.modal.open{display:grid}
+.badge-card{width:min(440px,95vw);background:#0c0f16;border:1.5px solid var(--red);border-radius:14px;padding:22px}
+.alert-overlay{position:fixed;inset:0;background:rgba(127,29,29,.96);z-index:99;display:none;place-items:center;text-align:center;padding:24px}
+.alert-overlay.active{display:grid}.alert-h1{font-size:34px;margin:0}.alert-timer{font-size:48px;font-weight:900;margin:12px 0}
+/* Long Tactical Radio */
+.radio-wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+.handset{width:280px;margin:80px auto 0;background:linear-gradient(#1f2530,#11151d);border:2px solid #374151;border-radius:24px;padding:16px 16px 22px;position:relative}
+.antenna{width:16px;height:86px;background:#0b0d12;border:1px solid #384152;border-radius:8px 8px 0 0;margin:-100px auto 10px 22px}
+.r-screen{background:#0b2217;border:2px solid #1e4d36;border-radius:10px;padding:12px;color:#4ade80;font-family:ui-monospace,monospace;text-align:center;margin-bottom:12px}
+.ptt{width:100%;height:58px;border:0;border-radius:12px;background:#dc2626;color:#fff;font-weight:900;cursor:pointer}
+@media(max-width:860px){.radio-wrap{grid-template-columns:1fr}.sidebar{position:fixed;z-index:30;transform:translateX(-100%)}.sidebar.open{transform:translateX(0)}}
