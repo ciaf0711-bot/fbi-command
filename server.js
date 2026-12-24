@@ -36,6 +36,10 @@ function verifyPassword(password, storedHash) {
   return crypto.timingSafeEqual(derived, keyBuf);
 }
 
+function hashSessionToken(token) {
+  return crypto.createHash("sha256").update(String(token)).digest("hex");
+}
+
 function parseCookies(req) {
   const header = req.headers.cookie || "";
   return Object.fromEntries(
@@ -69,7 +73,7 @@ async function initDB() {
     CREATE TABLE IF NOT EXISTS public.nc_sessions (
       id SERIAL PRIMARY KEY,
       user_id INTEGER NOT NULL REFERENCES public.nc_users(id) ON DELETE CASCADE,
-      token TEXT UNIQUE NOT NULL,
+      token_hash TEXT UNIQUE NOT NULL,
       expires_at TIMESTAMPTZ NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -110,14 +114,15 @@ async function initDB() {
 
 async function createSession(req, res, userId) {
   const token = crypto.randomBytes(32).toString("hex");
+  const tokenHash = hashSessionToken(token);
+
   await pool.query(
-    `INSERT INTO public.nc_sessions (user_id, token, expires_at)
+    `INSERT INTO public.nc_sessions (user_id, token_hash, expires_at)
      VALUES ($1, $2, NOW() + INTERVAL '7 days')`,
-    [userId, token]
+    [userId, tokenHash]
   );
 
-  const isHttps =
-    req.secure || req.headers["x-forwarded-proto"] === "https";
+  const isHttps = req.secure || req.headers["x-forwarded-proto"] === "https";
 
   res.cookie("nc_session", token, {
     httpOnly: true,
@@ -133,16 +138,30 @@ async function getSessionUser(req) {
   const token = cookies.nc_session;
   if (!token) return null;
 
+  const tokenHash = hashSessionToken(token);
+
   const q = await pool.query(
     `SELECT u.id, u.username, u.full_name, u.role, u.status
      FROM public.nc_sessions s
      JOIN public.nc_users u ON u.id = s.user_id
-     WHERE s.token = $1 AND s.expires_at > NOW() AND u.status = 'ACTIVE'
+     WHERE s.token_hash = $1 AND s.expires_at > NOW() AND u.status = 'ACTIVE'
      LIMIT 1`,
-    [token]
+    [tokenHash]
   );
 
   return q.rows[0] || null;
+}
+
+async function logLoginAttempt(username, success, ip) {
+  try {
+    await pool.query(
+      `INSERT INTO public.nc_login_history (username, success, ip_address)
+       VALUES ($1, $2, $3)`,
+      [username || "unknown", Boolean(success), ip]
+    );
+  } catch (e) {
+    console.error("nc_login_history insert skipped:", e.message, e.routine || "");
+  }
 }
 
 // إنشاء حساب جديد
@@ -207,13 +226,18 @@ app.post("/api/auth/login", async (req, res) => {
     );
 
     const user = result.rows[0];
-    const ok = user && verifyPassword(password, user.password_hash);
+    let ok = false;
 
-    await pool.query(
-      `INSERT INTO public.nc_login_history (username, success, ip_address)
-       VALUES ($1, $2, $3)`,
-      [username || "unknown", Boolean(ok), ip]
-    );
+    if (user && typeof user.password_hash === "string" && user.password_hash.includes(":")) {
+      try {
+        ok = verifyPassword(password, user.password_hash);
+      } catch (hashErr) {
+        console.error("Hash verify failed:", hashErr.message);
+        ok = false;
+      }
+    }
+
+    await logLoginAttempt(username, ok, ip);
 
     if (!ok) {
       return res.status(401).json({ error: "Invalid username or password" });
@@ -234,7 +258,7 @@ app.post("/api/auth/login", async (req, res) => {
     });
   } catch (err) {
     console.error("Login error:", err);
-    return res.status(500).json({ error: "Internal server error" });
+    return res.status(500).json({ error: err.message || "Internal server error" });
   }
 });
 
@@ -249,8 +273,8 @@ app.get("/api/auth/me", async (req, res) => {
 app.post("/api/auth/logout", async (req, res) => {
   const cookies = parseCookies(req);
   if (cookies.nc_session) {
-    await pool.query(`DELETE FROM public.nc_sessions WHERE token = $1`, [
-      cookies.nc_session,
+    await pool.query(`DELETE FROM public.nc_sessions WHERE token_hash = $1`, [
+      hashSessionToken(cookies.nc_session),
     ]);
   }
   res.clearCookie("nc_session", { path: "/" });
