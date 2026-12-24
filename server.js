@@ -1,12 +1,16 @@
 const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
+const fs = require("fs");
 const { Pool } = require("pg");
 
 const app = express();
-app.use(express.json({ limit: "10mb" }));
+app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
+
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -65,15 +69,51 @@ function parseCookies(req) {
 }
 
 async function initDB() {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS public.nc_users (
+      id SERIAL PRIMARY KEY,
+      username TEXT UNIQUE NOT NULL,
+      full_name TEXT NOT NULL DEFAULT 'Agent',
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'AGENT',
+      verified BOOLEAN NOT NULL DEFAULT TRUE,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      badge_number TEXT,
+      agent_code TEXT,
+      division TEXT DEFAULT 'General Command',
+      duty_status TEXT DEFAULT 'OFF_DUTY',
+      avatar_url TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_sessions (
+      id SERIAL PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES public.nc_users(id) ON DELETE CASCADE,
+      token_hash TEXT UNIQUE NOT NULL,
+      expires_at TIMESTAMPTZ NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_login_history (
+      id SERIAL PRIMARY KEY,
+      username TEXT NOT NULL,
+      success BOOLEAN NOT NULL,
+      ip_address TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
   const existing = await pool.query(
     `SELECT id, password_hash, status FROM public.nc_users WHERE LOWER(username) = $1 LIMIT 1`,
     [OWNER_USER]
   );
+
   const ownerHash = hashPassword(OWNER_PASS);
   if (existing.rows.length === 0) {
     await pool.query(
-      `INSERT INTO public.nc_users (username, full_name, password_hash, role, verified, status)
-       VALUES ($1, 'National Owner', $2, 'OWNER', TRUE, 'ACTIVE')`,
+      `INSERT INTO public.nc_users (username, full_name, password_hash, role, verified, status, badge_number, agent_code, division, duty_status)
+       VALUES ($1, 'National Owner', $2, 'OWNER', TRUE, 'ACTIVE', 'FBI-0001', 'AGT-00', 'General Command', 'ON_DUTY')`,
       [OWNER_USER, ownerHash]
     );
   } else {
@@ -164,7 +204,10 @@ async function logLoginAttempt(username, success, ip) {
 app.post("/api/auth/login", async (req, res) => {
   const username = String(req.body?.username || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
-  const ip = req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() || req.socket?.remoteAddress || "unknown";
+  const ip =
+    req.headers["x-forwarded-for"]?.toString().split(",")[0].trim() ||
+    req.socket?.remoteAddress ||
+    "unknown";
 
   try {
     const r = await pool.query(
@@ -175,14 +218,21 @@ app.post("/api/auth/login", async (req, res) => {
     const user = r.rows[0];
     let ok = false;
     if (user && typeof user.password_hash === "string" && user.password_hash.includes(":")) {
-      try { ok = verifyPassword(password, user.password_hash); } catch { ok = false; }
+      try {
+        ok = verifyPassword(password, user.password_hash);
+      } catch {
+        ok = false;
+      }
     }
     await logLoginAttempt(username, ok, ip);
     if (!ok) return res.status(401).json({ error: "Invalid username or password" });
     if (user.status !== "ACTIVE") return res.status(403).json({ error: "Account is not active" });
 
     await createSession(req, res, user.id);
-    return res.json({ ok: true, user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role } });
+    return res.json({
+      ok: true,
+      user: { id: user.id, username: user.username, full_name: user.full_name, role: user.role },
+    });
   } catch (err) {
     console.error("Login error:", err);
     return res.status(500).json({ error: err.message || "Internal server error" });
@@ -192,7 +242,9 @@ app.post("/api/auth/login", async (req, res) => {
 app.post("/api/auth/logout", async (req, res) => {
   const token = parseCookies(req).nc_session;
   if (token) {
-    await pool.query(`DELETE FROM public.nc_sessions WHERE token_hash = $1`, [hashSessionToken(token)]);
+    await pool.query(`DELETE FROM public.nc_sessions WHERE token_hash = $1`, [
+      hashSessionToken(token),
+    ]);
   }
   res.clearCookie("nc_session", { path: "/" });
   res.json({ ok: true });
@@ -215,13 +267,18 @@ app.get("/api/directory", requireAuth, async (_req, res) => {
 
 app.patch("/api/directory/duty", requireAuth, async (req, res) => {
   const nextStatus = req.body?.duty_status === "ON_DUTY" ? "ON_DUTY" : "OFF_DUTY";
-  await pool.query(`UPDATE public.nc_users SET duty_status = $1 WHERE id = $2`, [nextStatus, req.user.id]);
+  await pool.query(`UPDATE public.nc_users SET duty_status = $1 WHERE id = $2`, [
+    nextStatus,
+    req.user.id,
+  ]);
   res.json({ ok: true, duty_status: nextStatus });
 });
 
 // ================= CASES =================
 app.get("/api/cases", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_cases ORDER BY created_at DESC LIMIT 100`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_cases ORDER BY created_at DESC LIMIT 100`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
@@ -230,30 +287,61 @@ app.post("/api/cases", requireAuth, async (req, res) => {
   const q = await pool.query(
     `INSERT INTO public.nc_cases (case_number, title, investigator_id, division, details, related_persons, notes, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,'OPEN') RETURNING *`,
-    [caseNumber, req.body.title, req.user.id, req.body.division || req.user.division, req.body.details || "", req.body.related_persons || "", req.body.notes || ""]
+    [
+      caseNumber,
+      req.body.title,
+      req.user.id,
+      req.body.division || req.user.division,
+      req.body.details || "",
+      req.body.related_persons || "",
+      req.body.notes || "",
+    ]
   );
   res.status(201).json(q.rows[0]);
 });
 
 // ================= REPORTS =================
 app.get("/api/reports", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_reports ORDER BY created_at DESC LIMIT 100`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_reports ORDER BY id DESC LIMIT 100`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
 app.post("/api/reports", requireAuth, async (req, res) => {
-  const reportNumber = "RPT-" + Date.now().toString().slice(-6);
+  const num = "RPT-" + Date.now().toString().slice(-6);
   const q = await pool.query(
     `INSERT INTO public.nc_reports (report_number, title, author_id, division, report_type, details, related_persons, notes, status)
      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING REVIEW') RETURNING *`,
-    [reportNumber, req.body.title, req.user.id, req.body.division || req.user.division, req.body.report_type || "Incident Report", req.body.details || "", req.body.related_persons || "", req.body.notes || ""]
+    [
+      num,
+      req.body.title,
+      req.user.id,
+      req.body.division || req.user.division,
+      req.body.report_type || "Incident Report",
+      req.body.details || "",
+      req.body.related_persons || "",
+      req.body.notes || "",
+    ]
   );
   res.status(201).json(q.rows[0]);
 });
 
+app.patch("/api/reports/:id/status", requireAuth, requireRole("SUPERVISOR"), async (req, res) => {
+  const allowed = ["PENDING REVIEW", "UNDER REVIEW", "APPROVED", "REJECTED", "ARCHIVED"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+  const q = await pool.query(`UPDATE public.nc_reports SET status = $1 WHERE id = $2 RETURNING *`, [
+    req.body.status,
+    req.params.id,
+  ]);
+  res.json(q.rows[0] || {});
+});
+
 // ================= TASKS =================
 app.get("/api/tasks", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_tasks ORDER BY created_at DESC LIMIT 100`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_tasks ORDER BY id DESC LIMIT 100`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
@@ -261,14 +349,69 @@ app.post("/api/tasks", requireAuth, async (req, res) => {
   const q = await pool.query(
     `INSERT INTO public.nc_tasks (title, description, assigned_to, assigned_by, division, priority, status)
      VALUES ($1,$2,$3,$4,$5,$6,'ASSIGNED') RETURNING *`,
-    [req.body.title, req.body.description || "", req.body.assigned_to || null, req.user.id, req.body.division || req.user.division, req.body.priority || "MEDIUM"]
+    [
+      req.body.title,
+      req.body.description || "",
+      req.body.assigned_to || null,
+      req.user.id,
+      req.body.division || req.user.division,
+      req.body.priority || "MEDIUM",
+    ]
+  );
+  res.status(201).json(q.rows[0]);
+});
+
+app.patch("/api/tasks/:id/status", requireAuth, async (req, res) => {
+  const allowed = ["NEW", "ASSIGNED", "IN PROGRESS", "COMPLETED", "CANCELLED"];
+  if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
+  const q = await pool.query(`UPDATE public.nc_tasks SET status = $1 WHERE id = $2 RETURNING *`, [
+    req.body.status,
+    req.params.id,
+  ]);
+  res.json(q.rows[0] || {});
+});
+
+// ================= RECORDS =================
+app.get("/api/records", requireAuth, async (_req, res) => {
+  const q = await pool
+    .query(`SELECT * FROM public.nc_records ORDER BY id DESC LIMIT 100`)
+    .catch(() => ({ rows: [] }));
+  res.json({ rows: q.rows });
+});
+
+app.post("/api/records", requireAuth, async (req, res) => {
+  const code = "REC-" + Date.now().toString().slice(-6);
+  const q = await pool.query(
+    `INSERT INTO public.nc_records (record_code, category, subject_name, summary, status, created_by)
+     VALUES ($1,$2,$3,$4,'ACTIVE',$5) RETURNING *`,
+    [code, req.body.category || "PERSON", req.body.subject_name, req.body.summary || "", req.user.id]
+  );
+  res.status(201).json(q.rows[0]);
+});
+
+// ================= FIELD OPS =================
+app.get("/api/field-ops", requireAuth, async (_req, res) => {
+  const q = await pool
+    .query(`SELECT * FROM public.nc_field_ops ORDER BY id DESC LIMIT 50`)
+    .catch(() => ({ rows: [] }));
+  res.json({ rows: q.rows });
+});
+
+app.post("/api/field-ops", requireAuth, async (req, res) => {
+  const code = "OP-" + Date.now().toString().slice(-5);
+  const q = await pool.query(
+    `INSERT INTO public.nc_field_ops (op_code, sector, lead_agent, objective, status)
+     VALUES ($1,$2,$3,$4,'ACTIVE') RETURNING *`,
+    [code, req.body.sector || "Sector A", req.user.username, req.body.objective || ""]
   );
   res.status(201).json(q.rows[0]);
 });
 
 // ================= EQUIPMENT (OWNER EXCLUSIVE WRITE) =================
 app.get("/api/equipment", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_equipment ORDER BY id DESC`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_equipment ORDER BY id DESC`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
@@ -277,7 +420,14 @@ app.post("/api/equipment", requireAuth, requireOwner, async (req, res) => {
   const q = await pool.query(
     `INSERT INTO public.nc_equipment (asset_code, name, description, category, image_url, division, status)
      VALUES ($1,$2,$3,$4,$5,$6,'AVAILABLE') RETURNING *`,
-    [assetCode, req.body.name, req.body.description || "", req.body.category || "Tactical", req.body.image_url || "", req.body.division || "General Command"]
+    [
+      assetCode,
+      req.body.name,
+      req.body.description || "",
+      req.body.category || "Tactical",
+      req.body.image_url || "",
+      req.body.division || "General Command",
+    ]
   );
   res.status(201).json(q.rows[0]);
 });
@@ -287,9 +437,76 @@ app.delete("/api/equipment/:id", requireAuth, requireOwner, async (req, res) => 
   res.json({ ok: true });
 });
 
+// ================= FILES (PERSISTENT STORAGE) =================
+app.post("/api/files/upload", requireAuth, async (req, res) => {
+  try {
+    const {
+      file_name,
+      mime_type,
+      base64_data,
+      entity_type = "GENERAL",
+      entity_id = "",
+    } = req.body || {};
+    if (!file_name || !base64_data) {
+      return res.status(400).json({ error: "Missing file payload" });
+    }
+    const cleanName = path.basename(String(file_name)).replace(/[^a-zA-Z0-9._-]/g, "_");
+    const savedName = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}-${cleanName}`;
+    const fullPath = path.join(UPLOAD_DIR, savedName);
+
+    const raw = String(base64_data).includes(",")
+      ? String(base64_data).split(",")[1]
+      : String(base64_data);
+    const buf = Buffer.from(raw, "base64");
+    if (!buf.length || buf.length > 15 * 1024 * 1024) {
+      return res.status(400).json({ error: "Invalid or oversized file (max 15MB)" });
+    }
+
+    fs.writeFileSync(fullPath, buf);
+    const q = await pool.query(
+      `INSERT INTO public.nc_attachments (entity_type, entity_id, file_name, mime_type, file_size, storage_path, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
+      [
+        entity_type,
+        String(entity_id),
+        cleanName,
+        mime_type || "application/octet-stream",
+        buf.length,
+        savedName,
+        req.user.id,
+      ]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (e) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/api/files", requireAuth, async (_req, res) => {
+  const q = await pool
+    .query(`SELECT * FROM public.nc_attachments ORDER BY id DESC LIMIT 100`)
+    .catch(() => ({ rows: [] }));
+  res.json({ rows: q.rows });
+});
+
+app.get("/api/files/:id/raw", requireAuth, async (req, res) => {
+  const q = await pool.query(`SELECT * FROM public.nc_attachments WHERE id = $1 LIMIT 1`, [
+    req.params.id,
+  ]);
+  const file = q.rows[0];
+  if (!file) return res.status(404).end();
+  const fullPath = path.join(UPLOAD_DIR, path.basename(file.storage_path));
+  if (!fs.existsSync(fullPath)) return res.status(404).end();
+  res.setHeader("Content-Type", file.mime_type);
+  res.setHeader("Content-Disposition", `inline; filename="${file.file_name}"`);
+  fs.createReadStream(fullPath).pipe(res);
+});
+
 // ================= RADIO =================
 app.get("/api/radio", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_radio_messages ORDER BY id DESC LIMIT 40`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_radio_messages ORDER BY id DESC LIMIT 40`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
@@ -307,7 +524,7 @@ const alertClients = new Set();
 
 function broadcastAlert(payload) {
   const data = `data: ${JSON.stringify(payload)}\n\n`;
-  for (const res of alertClients) res.write(data);
+  for (const client of alertClients) client.write(data);
 }
 
 app.get("/api/emergency/stream", requireAuth, async (req, res) => {
@@ -317,9 +534,11 @@ app.get("/api/emergency/stream", requireAuth, async (req, res) => {
   res.flushHeaders?.();
   alertClients.add(res);
 
-  const active = await pool.query(
-    `SELECT * FROM public.nc_emergency_alerts WHERE stopped_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1`
-  ).catch(() => ({ rows: [] }));
+  const active = await pool
+    .query(
+      `SELECT * FROM public.nc_emergency_alerts WHERE stopped_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1`
+    )
+    .catch(() => ({ rows: [] }));
 
   res.write(`data: ${JSON.stringify({ active: active.rows[0] || null })}\n\n`);
   req.on("close", () => alertClients.delete(res));
@@ -348,7 +567,9 @@ app.post("/api/emergency/stop", requireAuth, requireRole("DEPARTMENT_HEAD"), asy
 
 // ================= LOGS =================
 app.get("/api/security/login-history", requireAuth, async (_req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_login_history ORDER BY created_at DESC LIMIT 50`).catch(() => ({ rows: [] }));
+  const q = await pool
+    .query(`SELECT * FROM public.nc_login_history ORDER BY created_at DESC LIMIT 50`)
+    .catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
@@ -390,14 +611,24 @@ app.get("/", (_req, res) => {
     </section>
   </main>
   <script>
+    const msg = document.getElementById("msg");
     document.getElementById("loginForm").onsubmit = async (e) => {
       e.preventDefault();
+      msg.textContent = "";
       const res = await fetch("/api/auth/login", {
-        method:"POST", headers:{"Content-Type":"application/json"}, credentials:"include",
-        body:JSON.stringify({ username:username.value.trim(), password:password.value })
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({
+          username: document.getElementById("username").value.trim(),
+          password: document.getElementById("password").value,
+        }),
       });
-      const d = await res.json().catch(()=>({}));
-      if (!res.ok) { msg.textContent = d.error || "Login failed"; return; }
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        msg.textContent = d.error || "Login failed";
+        return;
+      }
       location.href = "/overview";
     };
   </script>
@@ -412,4 +643,9 @@ app.get("/overview", async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-initDB().then(() => app.listen(PORT, () => console.log(`FBI COMMAND running on ${PORT}`)));
+initDB()
+  .then(() => app.listen(PORT, () => console.log(`FBI COMMAND running on ${PORT}`)))
+  .catch((err) => {
+    console.error("DB init failed:", err);
+    process.exit(1);
+  });
