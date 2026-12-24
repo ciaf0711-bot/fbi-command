@@ -8,18 +8,8 @@ const app = express();
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true }));
 
-const PUBLIC_DIR = path.join(__dirname, "public");
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
-fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
-
-app.use(
-  express.static(PUBLIC_DIR, {
-    etag: false,
-    maxAge: 0,
-    setHeaders: (res) => res.setHeader("Cache-Control", "no-store"),
-  })
-);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -110,6 +100,114 @@ async function initDB() {
       success BOOLEAN NOT NULL,
       ip_address TEXT,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_cases (
+      id SERIAL PRIMARY KEY,
+      case_number TEXT UNIQUE NOT NULL,
+      title TEXT NOT NULL,
+      investigator_id INTEGER REFERENCES public.nc_users(id),
+      division TEXT NOT NULL DEFAULT 'Investigation Division',
+      details TEXT,
+      related_persons TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'OPEN',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_reports (
+      id SERIAL PRIMARY KEY,
+      report_number TEXT UNIQUE NOT NULL,
+      title TEXT NOT NULL,
+      author_id INTEGER REFERENCES public.nc_users(id),
+      division TEXT NOT NULL DEFAULT 'Reports Center',
+      report_type TEXT NOT NULL DEFAULT 'Incident Report',
+      details TEXT,
+      related_persons TEXT,
+      notes TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING REVIEW',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_tasks (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT,
+      assigned_to INTEGER REFERENCES public.nc_users(id),
+      assigned_by INTEGER REFERENCES public.nc_users(id),
+      division TEXT,
+      priority TEXT NOT NULL DEFAULT 'MEDIUM',
+      due_date TIMESTAMPTZ,
+      status TEXT NOT NULL DEFAULT 'NEW',
+      notes TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_equipment (
+      id SERIAL PRIMARY KEY,
+      asset_code TEXT UNIQUE NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT,
+      category TEXT NOT NULL,
+      image_url TEXT,
+      division TEXT,
+      assigned_to INTEGER REFERENCES public.nc_users(id),
+      status TEXT NOT NULL DEFAULT 'AVAILABLE',
+      issued_at TIMESTAMPTZ,
+      returned_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_records (
+      id SERIAL PRIMARY KEY,
+      record_code TEXT UNIQUE NOT NULL,
+      category TEXT NOT NULL,
+      subject_name TEXT NOT NULL,
+      summary TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_by INTEGER REFERENCES public.nc_users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_attachments (
+      id SERIAL PRIMARY KEY,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      file_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size BIGINT NOT NULL DEFAULT 0,
+      storage_path TEXT NOT NULL,
+      uploaded_by INTEGER REFERENCES public.nc_users(id),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_field_ops (
+      id SERIAL PRIMARY KEY,
+      op_code TEXT UNIQUE NOT NULL,
+      sector TEXT NOT NULL,
+      lead_agent TEXT,
+      objective TEXT,
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_radio_messages (
+      id SERIAL PRIMARY KEY,
+      channel TEXT NOT NULL,
+      sender_username TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS public.nc_emergency_alerts (
+      id SERIAL PRIMARY KEY,
+      triggered_by INTEGER REFERENCES public.nc_users(id),
+      triggered_by_name TEXT NOT NULL,
+      message TEXT NOT NULL,
+      started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      expires_at TIMESTAMPTZ NOT NULL,
+      stopped_at TIMESTAMPTZ,
+      stopped_by INTEGER REFERENCES public.nc_users(id)
     );
   `);
 
@@ -227,7 +325,7 @@ async function logLoginAttempt(username, success, ip) {
   }
 }
 
-// ================= AUTH ROUTES =================
+// ================= AUTH =================
 app.post("/api/auth/login", async (req, res) => {
   const username = String(req.body?.username || "").trim().toLowerCase();
   const password = String(req.body?.password || "");
@@ -545,15 +643,6 @@ app.get("/api/security/login-history", requireAuth, async (_req, res) => {
   res.json({ rows: q.rows });
 });
 
-// ================= CSS ROUTE =================
-app.get("/styles.css", (_req, res) => {
-  const cssPath = path.join(PUBLIC_DIR, "styles.css");
-  res.type("text/css");
-  res.setHeader("Cache-Control", "no-store");
-  if (fs.existsSync(cssPath)) return res.sendFile(cssPath);
-  return res.status(404).send("/* styles.css missing */");
-});
-
 // ================= LOGIN PAGE =================
 app.get("/", (_req, res) => {
   res.type("html").send(`<!doctype html>
@@ -611,14 +700,258 @@ app.get("/", (_req, res) => {
 </html>`);
 });
 
+// ================= SINGLE-FILE OVERVIEW =================
 app.get("/overview", async (req, res) => {
   try {
     const user = await getSessionUser(req);
     if (!user) return res.redirect("/");
-    const htmlPath = path.join(PUBLIC_DIR, "overview.html");
-    if (!fs.existsSync(htmlPath)) return res.status(500).send("Missing public/overview.html");
+    res.type("html");
     res.setHeader("Cache-Control", "no-store");
-    return res.sendFile(htmlPath);
+    return res.send(`<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
+  <style>
+    :root{--bg:#050608;--card:#10141d;--line:rgba(239,68,68,.38);--red:#ef4444;--gold:#facc15;--text:#f8fafc;--muted:#94a3b8}
+    *{box-sizing:border-box}
+    html,body{margin:0;min-height:100vh;background:#050608;color:#f8fafc;font-family:Inter,system-ui,sans-serif;display:flex}
+    .sidebar{width:265px;background:#080a0f;border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:8px;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0}
+    .sidebar.collapsed{width:74px}.sidebar.collapsed span,.sidebar.collapsed .me-info{display:none}
+    .brand{color:var(--gold);font-weight:900;letter-spacing:.08em;padding:11px;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:13px}
+    nav{display:flex;flex-direction:column;gap:4px}
+    .nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:var(--muted);background:transparent;border:1px solid transparent;cursor:pointer;text-align:left;font-size:13px;font-weight:600}
+    .nav-item.active,.nav-item:hover{background:rgba(239,68,68,.16);color:#fff;border-color:var(--line)}
+    .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:7px;border-top:1px solid #1b2230;padding-top:12px}
+    .me-info{font-size:12px;color:var(--muted);line-height:1.45}
+    .main{flex:1;min-width:0;display:flex;flex-direction:column;background:#050608}
+    .topbar{display:flex;gap:10px;align-items:center;padding:12px 18px;background:#080a0f;border-bottom:1px solid #1c2230;position:sticky;top:0;z-index:10}
+    .search{flex:1;max-width:460px;background:#0f131d;border:1px solid #263044;color:#fff;padding:9px 12px;border-radius:7px}
+    .content{padding:18px}
+    .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px}
+    .agent-card,.panel{background:#10141d;border:1px solid #1f2738;border-radius:10px;padding:15px}
+    .agent-card{cursor:pointer}.agent-card:hover{border-color:#ef4444}
+    .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+    .pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
+    .on{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.4)}
+    .off{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.4)}
+    .btn-red,.panic-btn{background:#b91c1c;border:1px solid #ef4444;color:#fff;font-weight:700;padding:8px 13px;border-radius:7px;cursor:pointer}
+    .btn-ghost{background:#151b27;border:1px solid #2a354b;color:#e2e8f0;padding:8px 12px;border-radius:7px;cursor:pointer}
+    .form-grid{display:grid;gap:8px;margin-bottom:14px}
+    input,textarea,select{background:#0b0e15;border:1px solid #263147;color:#fff;padding:9px 11px;border-radius:7px;width:100%}
+    table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px;border-bottom:1px solid #1d2535;text-align:left}
+    .modal{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;place-items:center;z-index:40;padding:16px}
+    .modal.open{display:grid}
+    .fbi-wallet{width:min(780px,96vw);display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:16px;border-radius:16px;background:radial-gradient(circle at top,#1f2430,#07080b 75%);border:2px solid rgba(239,68,68,.7)}
+    .fbi-id-card{border-radius:12px;padding:18px;background:linear-gradient(155deg,#cbd5e1 0%,#64748b 48%,#334155 100%);color:#0b1120;display:flex;flex-direction:column;justify-content:space-between;min-height:300px}
+    .fbi-banner{background:#0f172a;color:#e2e8f0;text-align:center;font-weight:900;letter-spacing:.22em;padding:7px;border-radius:4px;margin:8px 0 12px}
+    .fbi-fields{display:grid;gap:7px;font-size:13px;font-weight:800;border-top:1px solid rgba(15,23,42,.35);padding-top:10px}
+    .fbi-shield-side{border-radius:12px;padding:18px;background:#0b0d12;border:1px solid #262f42;display:grid;place-items:center;text-align:center;min-height:300px}
+    .fbi-shield{width:195px;padding:20px 14px;border-radius:26px 26px 90px 90px;background:linear-gradient(180deg,#facc15 0%,#a16207 55%,#713f12 100%);color:#0f172a;border:2px solid #fef08a}
+    .fbi-shield-top{background:#0f172a;color:#facc15;font-weight:900;font-size:22px;letter-spacing:.14em;padding:6px 10px;border-radius:8px;margin-bottom:10px}
+    .wallet-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
+    .alert-overlay{position:fixed;inset:0;background:rgba(127,29,29,.97);z-index:99;display:none;place-items:center;text-align:center;padding:24px;color:#fff}
+    .alert-overlay.active{display:grid}
+    .alert-timer{font-size:48px;font-weight:900;margin:12px 0;color:#fde047}
+    .radio-wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
+    .handset{width:280px;margin:80px auto 0;background:linear-gradient(#1f2530,#11151d);border:2px solid #374151;border-radius:24px;padding:16px 16px 22px;position:relative}
+    .antenna{width:16px;height:86px;background:#0b0d12;border:1px solid #384152;border-radius:8px 8px 0 0;margin:-100px auto 10px 22px}
+    .r-screen{background:#0b2217;border:2px solid #1e4d36;border-radius:10px;padding:12px;color:#4ade80;font-family:ui-monospace,monospace;text-align:center;margin-bottom:12px}
+    .ptt{width:100%;height:58px;border:0;border-radius:12px;background:#dc2626;color:#fff;font-weight:900;cursor:pointer}
+    @media(max-width:860px){.radio-wrap,.fbi-wallet{grid-template-columns:1fr}body{flex-direction:column}.sidebar{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+  </style>
+</head>
+<body>
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">FBI COMMAND</div>
+    <nav id="nav">
+      <button class="nav-item active" data-sec="directory">👮 <span>Federal Directory</span></button>
+      <button class="nav-item" data-sec="investigation">🔎 <span>Investigation Division</span></button>
+      <button class="nav-item" data-sec="reports">📑 <span>Reports Center</span></button>
+      <button class="nav-item" data-sec="tasks">📋 <span>Task Assignment</span></button>
+      <button class="nav-item" data-sec="equipment">📦 <span>Equipment & Inventory</span></button>
+      <button class="nav-item" data-sec="records">🗄️ <span>Records Center</span></button>
+      <button class="nav-item" data-sec="comms">📡 <span>Communications & Radio</span></button>
+      <button class="nav-item" data-sec="field">🚔 <span>Field Operations</span></button>
+      <button class="nav-item" data-sec="files">📎 <span>Document & File Center</span></button>
+      <button class="nav-item" data-sec="security">⚙️ <span>System & Security</span></button>
+    </nav>
+    <div class="side-foot">
+      <div id="meInfo" class="me-info"></div>
+      <button id="dutyBtn" class="btn-ghost" type="button">Toggle Duty</button>
+      <button id="logoutBtn" class="btn-red" type="button">Sign Out</button>
+    </div>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <button id="toggleSide" class="btn-ghost" type="button">☰</button>
+      <input id="globalSearch" class="search" placeholder="Global search: badges, agents..." />
+      <button id="triggerAlert" class="panic-btn" type="button">🚨 GLOBAL EMERGENCY</button>
+    </header>
+    <main id="view" class="content"></main>
+  </div>
+  <div id="badgeModal" class="modal" style="display:none" onclick="if(event.target===this){this.classList.remove('open');this.style.display='none'}">
+    <div id="badgeCard"></div>
+  </div>
+  <div id="alertOverlay" class="alert-overlay" style="display:none">
+    <div>
+      <h1 style="font-size:34px;margin:0">🚨 GLOBAL EMERGENCY ALERT</h1>
+      <p id="alertMsg" style="font-size:18px"></p>
+      <div id="alertTimer" class="alert-timer">10:00</div>
+      <div id="alertActor"></div>
+      <div class="row" style="justify-content:center;margin-top:18px">
+        <button id="enableAudioBtn" class="panic-btn" style="background:#111827;border-color:#facc15;color:#fde047;display:none" type="button">🔊 ENABLE SIREN AUDIO</button>
+        <button id="stopAlertBtn" class="panic-btn" style="background:#000" type="button">STOP ALERT</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    let ME = null, alertInterval = null;
+    let sirenCtx = null, sirenTimer = null, sirenActive = false, audioUnlocked = false;
+
+    function unlockAudio() {
+      audioUnlocked = true;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!sirenCtx) sirenCtx = new AudioCtx();
+        if (sirenCtx.state === "suspended") sirenCtx.resume().catch(() => {});
+      } catch (_) {}
+    }
+
+    function playSirenPulse() {
+      if (!sirenCtx || sirenCtx.state !== "running") return;
+      const now = sirenCtx.currentTime;
+      const osc = sirenCtx.createOscillator();
+      const gain = sirenCtx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(620, now);
+      osc.frequency.exponentialRampToValueAtTime(1180, now + 0.55);
+      osc.frequency.exponentialRampToValueAtTime(620, now + 1.1);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(0.14, now + 0.08);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
+      osc.connect(gain);
+      gain.connect(sirenCtx.destination);
+      osc.start(now);
+      osc.stop(now + 1.18);
+    }
+
+    async function startSiren() {
+      if (sirenActive) return;
+      sirenActive = true;
+      const btn = document.getElementById("enableAudioBtn");
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!sirenCtx) sirenCtx = new AudioCtx();
+        if (sirenCtx.state === "suspended") await sirenCtx.resume();
+        playSirenPulse();
+        sirenTimer = setInterval(playSirenPulse, 1300);
+        if (btn) btn.style.display = "none";
+      } catch (_) {
+        if (btn) btn.style.display = "inline-block";
+      }
+    }
+
+    function stopSiren() {
+      sirenActive = false;
+      if (sirenTimer) {
+        clearInterval(sirenTimer);
+        sirenTimer = null;
+      }
+    }
+
+    ["pointerdown", "keydown", "touchstart"].forEach((ev) => {
+      window.addEventListener(ev, () => {
+        unlockAudio();
+        if (alertOverlay.classList.contains("active") && !sirenActive) startSiren();
+      }, { passive: true });
+    });
+
+    const api = async (u, o = {}) => {
+      const r = await fetch(u, { credentials:"include", headers:{"Content-Type":"application/json"}, ...o });
+      const d = await r.json().catch(()=>({}));
+      if (!r.ok) throw new Error(d.error || "Error");
+      return d;
+    };
+    const openBadge = (a) => {
+      const rank = String(a.role || "SPECIAL_AGENT").replaceAll("_"," ");
+      badgeCard.className = "fbi-wallet";
+      badgeCard.innerHTML =
+        '<div class="fbi-id-card"><div><div class="fbi-banner">FBI</div><div class="fbi-fields">'
+        + '<div>NAME : '+(a.full_name||a.username)+'</div>'
+        + '<div>RANK : '+rank+'</div>'
+        + '<div>UNIT : '+(a.division||'General Command')+'</div>'
+        + '<div>🕵🏽 BADGE : '+a.badge_number+'</div>'
+        + '<div>📟 AGENT : '+a.agent_code+'</div>'
+        + '</div></div><div class="row"><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span><strong>NATIONAL CONTROL</strong></div></div>'
+        + '<div class="fbi-shield-side"><div class="fbi-shield"><div class="fbi-shield-top">FBI</div><div style="font-size:28px;margin:8px 0">🦅</div><div style="font-weight:900">'+rank+'</div></div></div>'
+        + '<div class="wallet-actions"><button class="btn-ghost" onclick="window.print()">Print</button><button class="btn-red" onclick="badgeModal.classList.remove(\\'open\\');badgeModal.style.display=\\'none\\'">Close</button></div>';
+      badgeModal.classList.add("open");
+      badgeModal.style.display = "grid";
+    };
+    const renderDirectory = async (q="") => {
+      const {rows=[]} = await api("/api/directory");
+      const list = rows.filter(a => JSON.stringify(a).toLowerCase().includes(q.toLowerCase()));
+      view.innerHTML = '<div class="grid">'+list.map((a,i)=>'<div class="agent-card" data-i="'+i+'"><div class="row"><strong>'+(a.full_name||a.username)+'</strong><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span></div><div style="color:var(--muted);font-size:12px;margin-top:5px">🎖️ '+a.role+' • '+a.division+'</div><div style="font-size:12px;margin-top:8px">🕵🏽 '+a.badge_number+' | 📟 '+a.agent_code+'</div></div>').join("")+'</div>';
+      document.querySelectorAll(".agent-card").forEach(el=>el.onclick=()=>openBadge(list[el.dataset.i]));
+    };
+    const renderComms = async () => {
+      const {rows=[]} = await api("/api/radio");
+      view.innerHTML = '<div class="radio-wrap"><div class="handset"><div class="antenna"></div><div class="r-screen"><div style="font-size:12px;font-weight:800">راديو مكتب التحقيقات العامه</div><div style="font-size:24px;font-weight:900;margin:6px 0">154.920</div><div style="font-size:11px">CH-1 OPS</div></div><button class="ptt" type="button">PUSH TO TALK</button></div><div class="panel"><h3>📡 Tactical Radio</h3><form id="rf" class="row" style="margin-bottom:10px"><input name="m" placeholder="Transmit..." required style="flex:1"/><button class="btn-red">Send</button></form>'+rows.map(x=>'<div style="padding:8px;border-bottom:1px solid #1d2535"><strong>'+x.sender_username+'</strong>: '+x.message+'</div>').join("")+'</div></div>';
+      rf.onsubmit = async e => { e.preventDefault(); await api("/api/radio",{method:"POST",body:JSON.stringify({channel:"CH-1 OPS",message:rf.m.value})}); renderComms(); };
+    };
+    const openSec = async (sec) => {
+      if (sec==="directory") return renderDirectory(globalSearch.value);
+      if (sec==="comms") return renderComms();
+      if (sec==="security") {
+        const {rows=[]} = await api("/api/security/login-history");
+        view.innerHTML = '<div class="panel"><h3>🔐 Login History</h3><table><thead><tr><th>User</th><th>Result</th><th>IP</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+l.username+'</td><td>'+(l.success?'SUCCESS':'FAILED')+'</td><td>'+(l.ip_address||'-')+'</td></tr>').join("")+'</tbody></table></div>';
+        return;
+      }
+      if (sec==="equipment") {
+        const {rows=[]} = await api("/api/equipment");
+        const isOwner = ME.role === "OWNER";
+        view.innerHTML = (isOwner ? '<div class="panel"><h3>📦 Add Equipment (OWNER)</h3><form id="ef" class="form-grid"><input name="name" placeholder="Name" required/><input name="category" placeholder="Category" required/><button class="btn-red">Add</button></form></div>' : '')
+          + '<div class="panel" style="margin-top:12px"><h3>Equipment</h3><table><thead><tr><th>Code</th><th>Name</th><th>Category</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.asset_code+'</td><td>'+x.name+'</td><td>'+x.category+'</td></tr>').join("")+'</tbody></table></div>';
+        if (isOwner && document.getElementById("ef")) {
+          ef.onsubmit = async e => { e.preventDefault(); await api("/api/equipment",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(ef)))}); openSec("equipment"); };
+        }
+        return;
+      }
+      view.innerHTML = '<div class="panel"><h3>'+sec.toUpperCase()+'</h3><p style="color:var(--muted)">Module active and protected by server RBAC.</p></div>';
+    };
+    (async()=>{
+      ME = (await api("/api/auth/me")).user;
+      meInfo.innerHTML = '<strong>'+ME.username+'</strong> ('+ME.role+')<br/>'+ME.badge_number+' • '+ME.agent_code;
+      dutyBtn.onclick = async()=>{ const n = ME.duty_status==='ON_DUTY'?'OFF_DUTY':'ON_DUTY'; await api("/api/directory/duty",{method:"PATCH",body:JSON.stringify({duty_status:n})}); ME.duty_status=n; openSec("directory"); };
+      logoutBtn.onclick = async()=>{ await api("/api/auth/logout",{method:"POST"}); location.href="/"; };
+      toggleSide.onclick = ()=>sidebar.classList.toggle("collapsed");
+      globalSearch.oninput = e=>renderDirectory(e.target.value);
+      triggerAlert.onclick = async()=>{ unlockAudio(); const m = prompt("Alert message:","CODE RED"); if(m) await api("/api/emergency/trigger",{method:"POST",body:JSON.stringify({message:m})}).catch(e=>alert(e.message)); };
+      enableAudioBtn.onclick = ()=>{ unlockAudio(); startSiren(); };
+      stopAlertBtn.onclick = async()=>{ stopSiren(); await api("/api/emergency/stop",{method:"POST"}).catch(e=>alert(e.message)); };
+      document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>{ document.querySelectorAll(".nav-item").forEach(x=>x.classList.remove("active")); b.classList.add("active"); openSec(b.dataset.sec); });
+      const es = new EventSource("/api/emergency/stream");
+      es.onmessage = ev => {
+        const {active} = JSON.parse(ev.data);
+        clearInterval(alertInterval);
+        if(!active){ stopSiren(); alertOverlay.classList.remove("active"); alertOverlay.style.display="none"; return; }
+        alertOverlay.classList.add("active"); alertOverlay.style.display="grid";
+        alertMsg.textContent = active.message;
+        alertActor.textContent = "By: "+active.triggered_by_name;
+        if (audioUnlocked) startSiren();
+        else enableAudioBtn.style.display = "inline-block";
+        const end = new Date(active.expires_at).getTime();
+        const tick = ()=>{ const s = Math.max(0,Math.floor((end-Date.now())/1000)); alertTimer.textContent = String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); if(s<=0){clearInterval(alertInterval);stopSiren();alertOverlay.classList.remove("active");alertOverlay.style.display="none";} };
+        tick(); alertInterval = setInterval(tick,1000);
+      };
+      openSec("directory");
+    })();
+  </script>
+</body>
+</html>`);
   } catch (err) {
     console.error("GET /overview failed:", err);
     return res.status(500).send("Internal server error");
