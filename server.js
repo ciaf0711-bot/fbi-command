@@ -1073,6 +1073,11 @@ const HTML_PAGE = `<!DOCTYPE html>
 </body>
 </html>`;
 
+function parseNumericId(pathname) {
+  const id = Number(pathname.split("/").pop());
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
 const server = http.createServer(async (req, res) => {
   const urlObj = new URL(req.url, `http://${req.headers.host || "localhost"}`);
   const url = urlObj.pathname;
@@ -1103,7 +1108,11 @@ const server = http.createServer(async (req, res) => {
 
     if (url === "/api/logout" && req.method === "POST") {
       const s = getSession(req);
-      if (s) { await settleDutyTime(s.id); await pool.query("UPDATE fbi_users SET on_duty=FALSE, duty_started_at=NULL WHERE id=$1", [s.id]); }
+      if (s) {
+        sessions.delete((req.headers.cookie || "").match(/fbi_token=([a-f0-9]+)/)?.[1] || "");
+        await settleDutyTime(s.id);
+        await pool.query("UPDATE fbi_users SET on_duty=FALSE, duty_started_at=NULL WHERE id=$1", [s.id]);
+      }
       res.writeHead(200, { "Set-Cookie": "fbi_token=; HttpOnly; Path=/; Max-Age=0" });
       return res.end(JSON.stringify({ ok: true }));
     }
@@ -1207,7 +1216,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, { ok: true, id: ins.rows[0].id, room_key: roomKey });
     }
     if (url.startsWith("/api/reports-v2/") && req.method === "GET") {
-      const q = await pool.query("SELECT * FROM fbi_reports_v2 WHERE id=$1", [Number(url.split("/").pop())]);
+      const id = parseNumericId(url);
+      if (!id) return sendJson(res, 400, { error: "Invalid id" });
+      const q = await pool.query("SELECT * FROM fbi_reports_v2 WHERE id=$1", [id]);
       if (!q.rows.length) return sendJson(res, 404, { error: "Not found" });
       if (!canReadRoom(me.rank, q.rows[0].room_key)) return sendJson(res, 403, { error: "Forbidden room" });
       return sendJson(res, 200, q.rows[0]);
@@ -1216,16 +1227,49 @@ const server = http.createServer(async (req, res) => {
       if (!canAccessSector(me.rank, "tracker")) return sendJson(res, 403, { error: "Forbidden" });
       if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_units_tracker ORDER BY callsign ASC")).rows);
       const b = await parseBody(req);
+      if (!b.callsign) return sendJson(res, 400, { error: "Callsign required" });
       await pool.query("INSERT INTO fbi_units_tracker (callsign,unit_type,status,sector,x_pct,y_pct,speed_mph,updated_by,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,CURRENT_TIMESTAMP) ON CONFLICT (callsign) DO UPDATE SET unit_type=COALESCE(NULLIF($2,''),fbi_units_tracker.unit_type),status=COALESCE(NULLIF($3,''),fbi_units_tracker.status),sector=COALESCE(NULLIF($4,''),fbi_units_tracker.sector),x_pct=COALESCE($5,fbi_units_tracker.x_pct),y_pct=COALESCE($6,fbi_units_tracker.y_pct),speed_mph=COALESCE($7,fbi_units_tracker.speed_mph),updated_by=$8,updated_at=CURRENT_TIMESTAMP", [b.callsign, b.unit_type || "PATROL", b.status || "MOVING", b.sector || "HQ", b.x_pct ?? null, b.y_pct ?? null, b.speed_mph ?? null, me.username]);
       return sendJson(res, 201, { ok: true });
     }
-    if (url === "/api/cases") { if (!canAccessSector(me.rank, "cases")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_investigations ORDER BY id DESC")).rows); const b = await parseBody(req); await pool.query("INSERT INTO fbi_investigations (case_code,title,suspect,lead_investigator,status,priority,created_by) VALUES ($1,$2,$3,$4,'OPEN',$5,$6)", [b.case_code, b.title, b.suspect, me.username, b.priority || "HIGH", me.username]); return sendJson(res, 201, { ok: true }); }
-    if (url.startsWith("/api/cases/") && req.method === "PATCH") { const b = await parseBody(req); await pool.query("UPDATE fbi_investigations SET status=$1 WHERE id=$2", [b.status, url.split("/").pop()]); return sendJson(res, 200, { ok: true }); }
-    if (url === "/api/requests") { if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_requests ORDER BY id DESC")).rows); const b = await parseBody(req); await pool.query("INSERT INTO fbi_requests (req_code,req_type,details,created_by) VALUES ($1,$2,$3,$4)", [b.req_code || "REQ-AUTO", b.req_type, b.details, me.username]); return sendJson(res, 201, { ok: true }); }
-    if (url.startsWith("/api/requests/") && req.method === "PATCH") { if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res, 403, { error: "Forbidden" }); const b = await parseBody(req); await pool.query("UPDATE fbi_requests SET status=$1,reviewed_by=$2 WHERE id=$3", [b.status, me.username, url.split("/").pop()]); return sendJson(res, 200, { ok: true }); }
+    if (url === "/api/cases") {
+      if (!canAccessSector(me.rank, "cases")) return sendJson(res, 403, { error: "Forbidden" });
+      if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_investigations ORDER BY id DESC")).rows);
+      const b = await parseBody(req);
+      await pool.query("INSERT INTO fbi_investigations (case_code,title,suspect,lead_investigator,status,priority,created_by) VALUES ($1,$2,$3,$4,'OPEN',$5,$6)", [b.case_code, b.title, b.suspect, me.username, b.priority || "HIGH", me.username]);
+      return sendJson(res, 201, { ok: true });
+    }
+    if (url.startsWith("/api/cases/") && req.method === "PATCH") {
+      if (!canAccessSector(me.rank, "cases")) return sendJson(res, 403, { error: "Forbidden" });
+      const id = parseNumericId(url);
+      if (!id) return sendJson(res, 400, { error: "Invalid id" });
+      const b = await parseBody(req);
+      await pool.query("UPDATE fbi_investigations SET status=$1 WHERE id=$2", [b.status, id]);
+      return sendJson(res, 200, { ok: true });
+    }
+    if (url === "/api/requests") {
+      if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_requests ORDER BY id DESC")).rows);
+      const b = await parseBody(req);
+      await pool.query("INSERT INTO fbi_requests (req_code,req_type,details,created_by) VALUES ($1,$2,$3,$4)", [b.req_code || "REQ-AUTO", b.req_type, b.details, me.username]);
+      return sendJson(res, 201, { ok: true });
+    }
+    if (url.startsWith("/api/requests/") && req.method === "PATCH") {
+      if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res, 403, { error: "Forbidden" });
+      const id = parseNumericId(url);
+      if (!id) return sendJson(res, 400, { error: "Invalid id" });
+      const b = await parseBody(req);
+      await pool.query("UPDATE fbi_requests SET status=$1,reviewed_by=$2 WHERE id=$3", [b.status, me.username, id]);
+      return sendJson(res, 200, { ok: true });
+    }
     if (url === "/api/notifications" && req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_notifications WHERE target_user=$1 OR target_rank=$2 OR (target_user IS NULL AND target_rank IS NULL) ORDER BY id DESC LIMIT 40", [me.username, me.rank])).rows);
     if (url === "/api/notifications/read" && req.method === "POST") { await pool.query("UPDATE fbi_notifications SET is_read=TRUE WHERE target_user=$1 OR target_rank=$2", [me.username, me.rank]); return sendJson(res, 200, { ok: true }); }
-    if (url === "/api/permissions") { if (req.method === "GET") return sendJson(res, 200, runtimePermissions); if (!canAccessSector(me.rank, "permissions")) return sendJson(res, 403, { error: "Forbidden" }); const b = await parseBody(req); runtimePermissions = { ...DEFAULT_PERMISSIONS, ...(b.permissions || {}) }; for (const [k, v] of Object.entries(runtimePermissions)) await pool.query("INSERT INTO fbi_permissions (sector_key,allowed_ranks) VALUES ($1,$2) ON CONFLICT (sector_key) DO UPDATE SET allowed_ranks=$2", [k, JSON.stringify(v)]); return sendJson(res, 200, { ok: true }); }
+    if (url === "/api/permissions") {
+      if (req.method === "GET") return sendJson(res, 200, runtimePermissions);
+      if (!canAccessSector(me.rank, "permissions")) return sendJson(res, 403, { error: "Forbidden" });
+      const b = await parseBody(req);
+      runtimePermissions = { ...DEFAULT_PERMISSIONS, ...(b.permissions || {}) };
+      for (const [k, v] of Object.entries(runtimePermissions)) await pool.query("INSERT INTO fbi_permissions (sector_key,allowed_ranks) VALUES ($1,$2) ON CONFLICT (sector_key) DO UPDATE SET allowed_ranks=$2", [k, JSON.stringify(v)]);
+      return sendJson(res, 200, { ok: true });
+    }
     if (url === "/api/logs") { if (!canAccessSector(me.rank, "logs")) return sendJson(res, 403, { error: "Forbidden" }); return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_audit_logs ORDER BY id DESC LIMIT 120")).rows); }
     if (url === "/api/my-freq" && req.method === "POST") { const b = await parseBody(req); await pool.query("UPDATE fbi_users SET radio_freq=$1,hide_freq=$2,on_duty=TRUE WHERE id=$3", [b.radio_freq || me.radio_freq || "1.0", typeof b.hide_freq === "boolean" ? b.hide_freq : Boolean(me.hide_freq), me.id]); return sendJson(res, 200, { ok: true }); }
     if (url === "/api/my-location" && req.method === "POST") { const b = await parseBody(req); await pool.query("UPDATE fbi_users SET current_sector=$1,coords=$2 WHERE id=$3", [b.current_sector || me.current_sector, b.coords || me.coords, me.id]); return sendJson(res, 200, { ok: true }); }
@@ -1234,13 +1278,35 @@ const server = http.createServer(async (req, res) => {
     if (url === "/api/evidence") { if (!canAccessSector(me.rank, "evidence")) return sendJson(res, 403, { error: "Forbidden" }); if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_evidence ORDER BY id DESC")).rows); const b = await parseBody(req); await pool.query("INSERT INTO fbi_evidence (tag_code,item_name,case_ref,custody_chain,created_by) VALUES ($1,$2,$3,$4,$5)", [b.tag_code, b.item_name, b.case_ref, b.custody_chain, me.username]); return sendJson(res, 201, { ok: true }); }
     if (url.startsWith("/api/ministries/")) { const min = url.split("/").pop().toLowerCase(); if (!canAccessSector(me.rank, min)) return sendJson(res, 403, { error: "Forbidden" }); if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_ministry_records WHERE ministry=$1 ORDER BY id DESC", [min])).rows); const b = await parseBody(req); await pool.query("INSERT INTO fbi_ministry_records (ministry,ref_code,subject,directive,created_by) VALUES ($1,$2,$3,$4,$5)", [min, b.ref_code, b.subject, b.directive, me.username]); return sendJson(res, 201, { ok: true }); }
     if (url === "/api/alert" && req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_alerts WHERE active=TRUE AND (created_at + INTERVAL '10 minutes') > CURRENT_TIMESTAMP ORDER BY id DESC LIMIT 1")).rows[0] || null);
-    if (url === "/api/alert" && req.method === "POST") { if (!EMERGENCY_SENDERS.has(me.rank)) return sendJson(res, 403, { error: "Forbidden" }); const b = await parseBody(req); await pool.query("UPDATE fbi_alerts SET active=FALSE"); await pool.query("INSERT INTO fbi_alerts (level,title,message,sector,active,created_by) VALUES ('CRITICAL','EMERGENCY',$1,$2,TRUE,$3)", [b.message || "EMERGENCY ALERT", b.sector || "HQ", me.username]); await pushNotification(null, null, "EMERGENCY ALERT", \`[\${b.sector || "HQ"}] \${b.message || "EMERGENCY ALERT"}\`, "command_center"); return sendJson(res, 201, { ok: true }); }
-    if (url === "/api/alert/clear" && req.method === "POST") { await pool.query("UPDATE fbi_alerts SET active=FALSE"); return sendJson(res, 200, { ok: true }); }
+    if (url === "/api/alert" && req.method === "POST") {
+      if (!EMERGENCY_SENDERS.has(me.rank)) return sendJson(res, 403, { error: "Forbidden" });
+      const b = await parseBody(req);
+      await pool.query("UPDATE fbi_alerts SET active=FALSE");
+      await pool.query("INSERT INTO fbi_alerts (level,title,message,sector,active,created_by) VALUES ('CRITICAL','EMERGENCY',$1,$2,TRUE,$3)", [b.message || "EMERGENCY ALERT", b.sector || "HQ", me.username]);
+      await pushNotification(null, null, "EMERGENCY ALERT", `[${b.sector || "HQ"}] ${b.message || "EMERGENCY ALERT"}`, "command_center");
+      return sendJson(res, 201, { ok: true });
+    }
+    if (url === "/api/alert/clear" && req.method === "POST") {
+      if (!HIGH_LEADERSHIP.has(me.rank)) return sendJson(res, 403, { error: "Forbidden" });
+      await pool.query("UPDATE fbi_alerts SET active=FALSE");
+      return sendJson(res, 200, { ok: true });
+    }
     if (url.startsWith("/api/users")) {
       if (!HIGH_LEADERSHIP.has(me.rank) && !canAccessSector(me.rank, "members")) return sendJson(res, 403, { error: "Forbidden" });
       if (url === "/api/users" && req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT id,username,rank,radio_freq,current_sector FROM fbi_users ORDER BY id ASC")).rows);
-      if (url === "/api/users" && req.method === "POST") { const b = await parseBody(req); await pool.query("INSERT INTO fbi_users (username,password_hash,full_name,rank) VALUES ($1,$2,$3,$4)", [b.username, hashPass(b.password), b.full_name || "", b.rank]); return sendJson(res, 201, { ok: true }); }
-      if (url.startsWith("/api/users/") && req.method === "PATCH") { const b = await parseBody(req); await pool.query("UPDATE fbi_users SET rank=$1 WHERE id=$2", [b.rank, url.split("/").pop()]); return sendJson(res, 200, { ok: true }); }
+      if (url === "/api/users" && req.method === "POST") {
+        const b = await parseBody(req);
+        if (!b.username || !b.password) return sendJson(res, 400, { error: "Username and password required" });
+        await pool.query("INSERT INTO fbi_users (username,password_hash,full_name,rank) VALUES ($1,$2,$3,$4)", [b.username, hashPass(b.password), b.full_name || "", b.rank || "CADET"]);
+        return sendJson(res, 201, { ok: true });
+      }
+      if (url.startsWith("/api/users/") && req.method === "PATCH") {
+        const id = parseNumericId(url);
+        if (!id) return sendJson(res, 400, { error: "Invalid id" });
+        const b = await parseBody(req);
+        await pool.query("UPDATE fbi_users SET rank=$1 WHERE id=$2", [b.rank, id]);
+        return sendJson(res, 200, { ok: true });
+      }
     }
     sendJson(res, 404, { error: "Not found" });
   } catch (e) { console.error(e); sendJson(res, 500, { error: "Server error" }); }
