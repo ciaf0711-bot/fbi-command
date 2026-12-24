@@ -1,1 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <aside id="sidebar" class="sidebar">
+    <div class="brand">FBI COMMAND</div>
+    <nav id="nav">
+      <button class="nav-item active" data-sec="directory">👮 <span>Federal Directory</span></button>
+      <button class="nav-item" data-sec="command">🏛️ <span>General Command</span></button>
+      <button class="nav-item" data-sec="investigation">🔎 <span>Investigation Division</span></button>
+      <button class="nav-item" data-sec="reports">📑 <span>Reports Center</span></button>
+      <button class="nav-item" data-sec="tasks">📋 <span>Task Assignment</span></button>
+      <button class="nav-item" data-sec="equipment">📦 <span>Equipment & Inventory</span></button>
+      <button class="nav-item" data-sec="records">🗄️ <span>Records Center</span></button>
+      <button class="nav-item" data-sec="comms">📡 <span>Communications & Radio</span></button>
+      <button class="nav-item" data-sec="academy">🎓 <span>Training Academy</span></button>
+      <button class="nav-item" data-sec="intel">🧠 <span>Intelligence & Analysis</span></button>
+      <button class="nav-item" data-sec="field">🚔 <span>Field Operations</span></button>
+      <button class="nav-item" data-sec="files">📎 <span>Document & File Center</span></button>
+      <button class="nav-item" data-sec="support">🛎️ <span>Support & Services</span></button>
+      <button class="nav-item" data-sec="security">⚙️ <span>System & Security</span></button>
+    </nav>
+    <div class="side-foot">
+      <div id="meInfo" class="me-info"></div>
+      <button id="dutyBtn" class="btn-ghost" type="button">Toggle Duty</button>
+      <button id="logoutBtn" class="btn-red" type="button">Sign Out</button>
+    </div>
+  </aside>
 
+  <div class="main">
+    <header class="topbar">
+      <button id="toggleSide" class="btn-ghost" type="button">☰</button>
+      <input id="globalSearch" class="search" placeholder="Global search: badges, agents, cases, reports..." />
+      <button id="triggerAlert" class="panic-btn" type="button">🚨 GLOBAL EMERGENCY</button>
+    </header>
+    <main id="view" class="content"></main>
+  </div>
+
+  <!-- Federal Badge Modal -->
+  <div id="badgeModal" class="modal">
+    <div id="badgeCard" class="badge-card"></div>
+  </div>
+
+  <!-- Global Emergency Alert Overlay -->
+  <div id="alertOverlay" class="alert-overlay">
+    <div>
+      <h1 class="alert-h1">🚨 GLOBAL EMERGENCY ALERT</h1>
+      <p id="alertMsg" class="alert-p"></p>
+      <div id="alertTimer" class="alert-timer">10:00</div>
+      <div id="alertActor"></div>
+      <button id="stopAlertBtn" class="panic-btn" style="margin-top:18px;background:#000" type="button">STOP ALERT</button>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
