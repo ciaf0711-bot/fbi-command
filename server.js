@@ -142,26 +142,41 @@ async function initDB() {
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_badges (id SERIAL PRIMARY KEY, badge_code VARCHAR(40) NOT NULL, full_name TEXT NOT NULL, rank_title VARCHAR(60) NOT NULL, unit_name VARCHAR(60) NOT NULL, clearance_level VARCHAR(40) DEFAULT 'FEDERAL-ACTIVE', issued_date VARCHAR(30) DEFAULT '', photo_data_url TEXT DEFAULT '', badge_image_url TEXT DEFAULT '', created_by VARCHAR(50), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
   await pool.query(`CREATE TABLE IF NOT EXISTS fbi_questionnaires (id SERIAL PRIMARY KEY, dept_key VARCHAR(40) NOT NULL, dept_title TEXT NOT NULL, room_key VARCHAR(30) NOT NULL DEFAULT 'field_room', payload_json JSONB NOT NULL, created_by VARCHAR(50) NOT NULL, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP);`);
 
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS fbi_custom_sections (
+      id SERIAL PRIMARY KEY,
+      title TEXT NOT NULL,
+      kind VARCHAR(20) NOT NULL DEFAULT 'board',
+      description TEXT DEFAULT '',
+      config_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by VARCHAR(50) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS fbi_section_submissions (
+      id SERIAL PRIMARY KEY,
+      section_id INTEGER NOT NULL REFERENCES fbi_custom_sections(id) ON DELETE CASCADE,
+      payload_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_by VARCHAR(50) NOT NULL,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    );
+  `);
+
   const existing = await pool.query("SELECT id FROM fbi_users WHERE username=$1", [OWNER_USER]);
   if (!existing.rows.length) {
     await pool.query(
-      "INSERT INTO fbi_users (username, password_hash, rank, full_name, badge_number, division, on_duty, current_sector, duty_started_at) VALUES ($1,$2,'OWNER','David Mark','FBI-6697260','FEDERAL BUREAU',TRUE,'HQ-FEDERAL',CURRENT_TIMESTAMP)",
+      "INSERT INTO fbi_users (username, password_hash, rank, full_name, badge_number, division, on_duty, current_sector, duty_started_at) VALUES ($1,$2,'OWNER','David Mark','FBI-6697260','FIB COMMAND',TRUE,'HQ-BLACK',CURRENT_TIMESTAMP)",
       [OWNER_USER, hashPass(OWNER_PASS)]
     );
   }
 }
 
 const BG_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">
-  <defs>
-    <radialGradient id="bgGlow" cx="50%" cy="38%" r="65%">
-      <stop offset="0%" stop-color="#1d4ed8" stop-opacity="0.38"/>
-      <stop offset="55%" stop-color="#060913"/>
-      <stop offset="100%" stop-color="#000000"/>
-    </radialGradient>
-  </defs>
-  <rect width="1600" height="900" fill="url(#bgGlow)"/>
-  <circle cx="800" cy="450" r="300" fill="none" stroke="#3b82f6" stroke-opacity="0.22" stroke-width="2"/>
-  <text x="800" y="490" text-anchor="middle" fill="#60a5fa" fill-opacity="0.14" font-size="230" font-weight="900" font-family="system-ui,sans-serif" letter-spacing="28">FBI</text>
+  <rect width="1600" height="900" fill="#030303"/>
+  <rect x="120" y="540" width="1360" height="360" fill="#0c0c0c"/>
+  <text x="800" y="450" text-anchor="middle" fill="#ffffff" fill-opacity="0.06" font-size="220" font-weight="900" font-family="system-ui,sans-serif" letter-spacing="36">FIB</text>
 </svg>`;
 
 function serveImageFile(res, names, remoteUrl = "", fallbackSvg = "") {
@@ -191,105 +206,101 @@ function serveImageFile(res, names, remoteUrl = "", fallbackSvg = "") {
 const DEPT_JSON = JSON.stringify(DEPT_QUESTIONNAIRES);
 
 const HTML_PAGE = `<!DOCTYPE html>
-<html lang="en" dir="ltr">
+<html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FBI COMMAND — PORTAL</title>
+  <title>FIB COMMAND — BLACK OPS</title>
   <style>
     :root {
       --bg: #000000;
-      --card: #07090f;
-      --border: #1e293b;
-      --blue: #1d4ed8;
-      --blue-bright: #3b82f6;
-      --muted: #8b95a5;
+      --panel: #070707;
+      --panel-2: #0d0d0d;
+      --border: #222222;
+      --border-hi: #444444;
+      --text: #f5f5f5;
+      --muted: #8e8e93;
     }
     * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
-    body { margin: 0; background: #000000; color: #ffffff; min-height: 100vh; overflow-x: hidden; }
+    body { margin: 0; background: #000000; color: var(--text); min-height: 100vh; overflow-x: hidden; }
     .hidden { display: none !important; }
 
-    /* ANIMATED HQ AMBIENT GRID */
+    /* PURE BLACK HQ MOTION */
     .ambient-bg {
-      position: fixed; inset: 0; pointer-events: none; z-index: 0; opacity: 0.35;
-      background-image:
-        radial-gradient(circle at 20% 20%, rgba(37, 99, 235, 0.22), transparent 42%),
-        linear-gradient(to right, rgba(59, 130, 246, 0.07) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(59, 130, 246, 0.07) 1px, transparent 1px);
-      background-size: 100% 100%, 44px 44px, 44px 44px;
-      animation: gridDrift 18s linear infinite;
+      position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background:
+        linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(0,0,0,0.88) 55%, #000000 100%),
+        url("/login-bg.png") center 22% / cover no-repeat;
+      animation: bgSlowZoom 28s ease-in-out infinite alternate;
+      opacity: 0.42;
     }
-    @keyframes gridDrift {
-      0% { background-position: 0 0, 0 0, 0 0; }
-      100% { background-position: 0 0, 44px 44px, 44px 44px; }
-    }
-    @keyframes pulseGlow {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(59, 130, 246, 0.35); }
-      50% { box-shadow: 0 0 22px 2px rgba(59, 130, 246, 0.16); }
+    @keyframes bgSlowZoom {
+      0% { transform: scale(1); }
+      100% { transform: scale(1.05); }
     }
     @keyframes fadeSlide {
-      from { opacity: 0; transform: translateY(10px); }
+      from { opacity: 0; transform: translateY(8px); }
       to { opacity: 1; transform: translateY(0); }
     }
 
     input, select, textarea, button {
-      padding: 10px 12px; border-radius: 8px; border: 1px solid #263147;
-      background: #05060a; color: #ffffff; font-size: 13px; outline: none;
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #050505; color: #ffffff; font-size: 13px; outline: none;
     }
-    input:focus, select:focus, textarea:focus { border-color: var(--blue-bright); }
+    input:focus, select:focus, textarea:focus { border-color: #ffffff; }
     button {
-      background: linear-gradient(90deg, #1d4ed8, #2563eb); color: #ffffff;
-      border: 1px solid #3b82f6; cursor: pointer; font-weight: 800;
+      background: #141414; color: #ffffff;
+      border: 1px solid #3a3a3a; cursor: pointer; font-weight: 800;
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-      transition: transform 0.15s ease, filter 0.15s ease;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
     }
-    button:hover { filter: brightness(1.12); transform: translateY(-1px); }
-    button.secondary { background: #0c101b; border: 1px solid #263147; color: #e5e7eb; }
-    button.danger { background: #1a1116; border: 1px solid #525252; color: #ffffff; }
+    button:hover { background: #1f1f1f; border-color: #737373; transform: translateY(-1px); }
+    button.primary { background: #ffffff; color: #000000; border-color: #ffffff; }
+    button.primary:hover { background: #e5e5e5; }
+    button.danger { background: #0d0507; border-color: #4a1c24; color: #fca5a5; }
 
-    .fbi-blue-emblem { width: 34px; height: 34px; flex: 0 0 auto; filter: drop-shadow(0 0 8px rgba(37,99,235,.65)); }
+    .fib-emblem { width: 34px; height: 34px; flex: 0 0 auto; }
 
     .portal-shell {
       position: relative; z-index: 1; min-height: 100vh; display: flex; flex-direction: column; justify-content: space-between;
       background:
-        linear-gradient(180deg, rgba(0,0,0,0.72) 0%, rgba(5,10,24,0.86) 60%, rgba(0,0,0,0.96) 100%),
-        url("/login-bg.png") center center / cover no-repeat, #000000;
+        linear-gradient(180deg, rgba(0,0,0,0.68) 0%, rgba(0,0,0,0.85) 58%, #000000 100%),
+        url("/login-bg.png") center 25% / cover no-repeat, #000000;
     }
-    .portal-main { max-width: 430px; width: 100%; margin: auto; padding: 20px; text-align: center; }
-    .portal-card { background: rgba(7,9,15,0.94); border: 1px solid #1e3a8a; border-radius: 14px; padding: 26px; margin-top: 16px; animation: pulseGlow 3.2s infinite; }
+    .portal-main { max-width: 420px; width: 100%; margin: auto; padding: 20px; text-align: center; }
+    .portal-card { background: rgba(6,6,6,0.92); border: 1px solid #2b2b2b; border-radius: 14px; padding: 26px; margin-top: 16px; }
     .portal-input { width: 100%; margin-bottom: 12px; padding: 12px 14px; }
 
     .topbar {
-      position: sticky; top: 0; z-index: 40; height: 58px; background: rgba(5,7,13,0.95);
-      backdrop-filter: blur(8px); border-bottom: 1px solid #172554;
+      position: sticky; top: 0; z-index: 40; height: 58px; background: rgba(0,0,0,0.94);
+      backdrop-filter: blur(8px); border-bottom: 1px solid #1d1d1d;
       padding: 0 16px; display: flex; align-items: center; justify-content: space-between;
     }
     .topbar-left, .topbar-right { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 13px; }
-    .layout { position: relative; z-index: 1; display: grid; grid-template-columns: 245px 1fr; min-height: calc(100vh - 58px); }
-    .sidebar { background: rgba(4,5,9,0.96); border-right: 1px solid #161b29; padding: 12px 10px; }
+    .layout { position: relative; z-index: 1; display: grid; grid-template-columns: 250px 1fr; min-height: calc(100vh - 58px); }
+    .sidebar { background: rgba(4,4,4,0.96); border-left: 1px solid #181818; padding: 12px 10px; }
     @media (max-width: 960px) {
       .layout { grid-template-columns: 1fr; }
-      .sidebar { position: fixed; top: 58px; bottom: 0; left: 0; width: 260px; z-index: 90; transform: translateX(-105%); transition: .2s; }
+      .sidebar { position: fixed; top: 58px; bottom: 0; right: 0; width: 265px; z-index: 90; transform: translateX(105%); transition: .2s; }
       .sidebar.open { transform: translateX(0); }
     }
-    .nav-btn { width: 100%; background: transparent; border: 1px solid transparent; color: #9ca3af; justify-content: space-between; margin-bottom: 4px; font-size: 12.5px; }
-    .nav-btn:hover, .nav-btn.active { background: #0d162c; color: #fff; border-color: #2563eb; }
-    .nav-cat { font-size: 10px; color: #60a5fa; padding: 12px 10px 5px; font-weight: 800; letter-spacing: 1.2px; }
+    .nav-btn { width: 100%; background: transparent; border: 1px solid transparent; color: #9a9a9a; justify-content: space-between; margin-bottom: 4px; font-size: 12.5px; }
+    .nav-btn:hover, .nav-btn.active { background: #121212; color: #ffffff; border-color: #333333; }
+    .nav-cat { font-size: 10px; color: #737373; padding: 12px 10px 5px; font-weight: 800; letter-spacing: 1.4px; }
     .content { padding: 18px; }
-    section { animation: fadeSlide 0.25s ease; }
+    section { animation: fadeSlide 0.22s ease; }
 
-    /* OFFICES DECK */
     .offices-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-bottom: 14px; }
     .office-card {
-      background: linear-gradient(145deg, #090e1c, #05070d);
-      border: 1px solid #1e3a8a; border-radius: 12px; padding: 14px;
+      background: linear-gradient(160deg, #0c0c0c, #040404);
+      border: 1px solid #222222; border-radius: 12px; padding: 14px;
       cursor: pointer; transition: transform 0.2s ease, border-color 0.2s ease;
     }
-    .office-card:hover { transform: translateY(-3px); border-color: #60a5fa; }
-    .office-status { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; color: #93c5fd; margin-top: 8px; }
-    .dot { width: 7px; height: 7px; border-radius: 50%; background: #3b82f6; animation: pulseGlow 1.8s infinite; }
+    .office-card:hover { transform: translateY(-2px); border-color: #666666; }
+    .office-status { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; color: #b3b3b3; margin-top: 8px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: #ffffff; opacity: 0.85; }
 
-    .panel { background: rgba(6,8,15,0.95); border: 1px solid #1a2234; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
+    .panel { background: rgba(7,7,7,0.94); border: 1px solid #202020; border-radius: 12px; padding: 16px; margin-bottom: 14px; }
     .panel-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; font-weight: 800; font-size: 12px; letter-spacing: 1px; }
     .grid-2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 14px; }
     @media (max-width: 1020px) { .grid-2 { grid-template-columns: 1fr; } }
@@ -297,53 +308,57 @@ const HTML_PAGE = `<!DOCTYPE html>
     .form-row > * { flex: 1; min-width: 140px; }
     .kpi-grid { display: grid; grid-template-columns: repeat(6, minmax(110px, 1fr)); gap: 10px; margin-bottom: 14px; }
     @media (max-width: 1100px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } }
-    .kpi { background: #06080f; border: 1px solid #1a2234; border-radius: 10px; padding: 12px; }
-    .kpi .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .kpi { background: #070707; border: 1px solid #202020; border-radius: 10px; padding: 12px; }
+    .kpi .lbl { font-size: 10px; color: var(--muted); }
     .kpi .val { font-size: 22px; font-weight: 900; margin-top: 4px; }
-    .tag { padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; background: #0f172a; border: 1px solid #1e3a8a; color: #93c5fd; }
+    .tag { padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 800; background: #111111; border: 1px solid #333333; color: #e5e5e5; }
     table { width: 100%; border-collapse: collapse; }
-    th, td { padding: 8px; border-bottom: 1px solid #141926; font-size: 12px; text-align: left; }
-    th { color: var(--muted); font-size: 10px; text-transform: uppercase; }
+    th, td { padding: 8px; border-bottom: 1px solid #161616; font-size: 12px; text-align: right; }
+    th { color: var(--muted); font-size: 10px; }
 
-    /* FBI ID CARD */
+    /* BLACK OPS ID CARD */
     .id-card-shell {
-      border-radius: 16px; overflow: hidden; border: 1px solid #1e3a8a;
-      background: linear-gradient(180deg, #101b38 0%, #07090f 36%, #05060a 100%);
-      box-shadow: 0 18px 40px rgba(0,0,0,0.75);
+      border-radius: 16px; overflow: hidden; border: 1px solid #333333;
+      background: linear-gradient(180deg, #111111 0%, #050505 42%, #000000 100%);
+      box-shadow: 0 18px 40px rgba(0,0,0,0.85);
     }
     .id-card-header {
-      background: linear-gradient(90deg, #0b1d48 0%, #1d4ed8 65%, #0f172a 100%);
+      background: linear-gradient(90deg, #090909 0%, #1a1a1a 60%, #050505 100%);
       padding: 14px 18px; display: flex; justify-content: space-between; align-items: center;
-      border-bottom: 1px solid rgba(147,197,253,0.35);
+      border-bottom: 1px solid #2b2b2b;
     }
     .id-card-body { padding: 18px; }
     .id-top-row { display: grid; grid-template-columns: 1fr 150px; gap: 16px; align-items: center; }
     @media (max-width: 560px) { .id-top-row { grid-template-columns: 1fr; } }
     .barcode {
       height: 44px; margin: 10px 0;
-      background: repeating-linear-gradient(90deg, #e5e7eb 0 2px, transparent 2px 4px, #9ca3af 4px 5px, transparent 5px 8px);
-      opacity: 0.75; border-radius: 4px;
+      background: repeating-linear-gradient(90deg, #e5e5e5 0 2px, transparent 2px 4px, #737373 4px 5px, transparent 5px 8px);
+      opacity: 0.7; border-radius: 4px;
     }
     .photo-box {
       position: relative; width: 150px; height: 180px; border-radius: 12px;
-      border: 2px solid #3b82f6; overflow: hidden; background: #0b0f19;
+      border: 1px solid #444444; overflow: hidden; background: #090909;
       display: flex; align-items: center; justify-content: center;
     }
     .photo-box img { width: 100%; height: 100%; object-fit: cover; }
     .photo-badge {
-      position: absolute; bottom: 0; inset-inline: 0; background: #1d4ed8;
-      color: #fff; font-size: 10px; font-weight: 900; text-align: center; padding: 3px 0;
+      position: absolute; bottom: 0; inset-inline: 0; background: #000000;
+      border-top: 1px solid #333333; color: #ffffff; font-size: 10px; font-weight: 900; text-align: center; padding: 3px 0;
     }
     .pills { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 14px; }
-    .pill { background: #0d162c; border: 1px solid #2563eb; color: #dbeafe; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .pill { background: #101010; border: 1px solid #2f2f2f; color: #e5e5e5; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
     .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-    .info-cell { background: #0b0e17; border: 1px solid #1e293b; border-radius: 10px; padding: 10px 12px; }
-    .info-cell small { display: block; color: #60a5fa; font-size: 10px; font-weight: 800; letter-spacing: 0.8px; }
+    .info-cell { background: #0a0a0a; border: 1px solid #222222; border-radius: 10px; padding: 10px 12px; }
+    .info-cell small { display: block; color: #8e8e93; font-size: 10px; font-weight: 800; }
     .info-cell b { font-size: 14px; }
-    .mrz { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 10.5px; color: #64748b; letter-spacing: 1px; word-break: break-all; }
+    .mrz { margin-top: 12px; font-family: ui-monospace, monospace; font-size: 10.5px; color: #666666; letter-spacing: 1px; word-break: break-all; direction: ltr; text-align: left; }
 
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.88); z-index: 150; display: flex; align-items: center; justify-content: center; padding: 16px; }
-    .modal-box { max-width: 640px; width: 100%; background: #06080f; border: 1px solid #2563eb; border-radius: 14px; padding: 16px; max-height: 92vh; overflow-y: auto; }
+    .poll-bar-wrap { background: #111; border: 1px solid #262626; border-radius: 8px; overflow: hidden; height: 28px; position: relative; margin-bottom: 8px; }
+    .poll-bar-fill { background: #2b2b2b; height: 100%; transition: width 0.25s ease; }
+    .poll-bar-label { position: absolute; inset: 0 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 150; display: flex; align-items: center; justify-content: center; padding: 16px; }
+    .modal-box { max-width: 640px; width: 100%; background: #070707; border: 1px solid #3a3a3a; border-radius: 14px; padding: 16px; max-height: 92vh; overflow-y: auto; }
   </style>
 </head>
 <body>
@@ -351,45 +366,45 @@ const HTML_PAGE = `<!DOCTYPE html>
 
   <div id="loginView" class="portal-shell hidden">
     <div style="padding:14px 18px;display:flex;align-items:center;gap:10px;">
-      <svg class="fbi-blue-emblem" viewBox="0 0 120 120">
-        <circle cx="60" cy="60" r="54" fill="#0b1d48" stroke="#3b82f6" stroke-width="4"/>
-        <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#1d4ed8" stroke="#dbeafe" stroke-width="2.5"/>
-        <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FBI</text>
+      <svg class="fib-emblem" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="54" fill="#090909" stroke="#525252" stroke-width="3"/>
+        <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#141414" stroke="#ffffff" stroke-width="2"/>
+        <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FIB</text>
       </svg>
-      <span style="font-weight:900;letter-spacing:2px;font-size:13px;">FBI COMMAND</span>
+      <span style="font-weight:900;letter-spacing:2px;font-size:13px;">FIB COMMAND</span>
     </div>
     <main class="portal-main">
       <div class="portal-card">
-        <div style="font-size:24px;font-weight:900;letter-spacing:2px;">FBI COMMAND</div>
-        <div style="font-size:11px;color:#93c5fd;letter-spacing:3px;margin-bottom:18px;">FEDERAL PORTAL</div>
-        <input id="loginUser" class="portal-input" placeholder="Username" />
-        <input id="loginPass" class="portal-input" type="password" placeholder="Password" />
-        <button style="width:100%;padding:12px;" onclick="login()">Sign In</button>
-        <div id="loginErr" style="color:#93c5fd;font-size:12px;margin-top:10px;"></div>
+        <div style="font-size:24px;font-weight:900;letter-spacing:2px;">FIB COMMAND</div>
+        <div style="font-size:11px;color:#8e8e93;letter-spacing:3px;margin-bottom:18px;">BLACK OPS PORTAL</div>
+        <input id="loginUser" class="portal-input" placeholder="اسم المستخدم" />
+        <input id="loginPass" class="portal-input" type="password" placeholder="كلمة المرور" />
+        <button class="primary" style="width:100%;padding:12px;" onclick="login()">دخول</button>
+        <div id="loginErr" style="color:#fca5a5;font-size:12px;margin-top:10px;"></div>
       </div>
     </main>
-    <footer style="padding:12px 18px;font-size:11px;color:#64748b;display:flex;justify-content:space-between;">
-      <span>FBI COMMAND</span><span>ONLINE</span>
+    <footer style="padding:12px 18px;font-size:11px;color:#666666;display:flex;justify-content:space-between;">
+      <span>FIB COMMAND</span><span>BLACK THEME</span>
     </footer>
   </div>
 
   <div id="appView" class="hidden">
     <header class="topbar">
       <div class="topbar-left">
-        <button class="secondary" style="padding:6px 10px;" onclick="sidebar.classList.toggle('open')">≡</button>
-        <svg class="fbi-blue-emblem" viewBox="0 0 120 120">
-          <circle cx="60" cy="60" r="54" fill="#0b1d48" stroke="#3b82f6" stroke-width="4"/>
-          <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#1d4ed8" stroke="#dbeafe" stroke-width="2.5"/>
-          <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FBI</text>
+        <button style="padding:6px 10px;" onclick="sidebar.classList.toggle('open')">≡</button>
+        <svg class="fib-emblem" viewBox="0 0 120 120">
+          <circle cx="60" cy="60" r="54" fill="#090909" stroke="#525252" stroke-width="3"/>
+          <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#141414" stroke="#ffffff" stroke-width="2"/>
+          <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FIB</text>
         </svg>
-        <span>FBI COMMAND</span>
-        <span class="tag">LIVE HQ</span>
+        <span>FIB COMMAND</span>
+        <span class="tag">BLACK OPS</span>
       </div>
       <div class="topbar-right">
-        <button class="secondary" onclick="openTab('federal_badge')">BADGE</button>
-        <button class="secondary" onclick="openTab('command_center')">HQ</button>
+        <button onclick="openTab('federal_badge')">الباج</button>
+        <button onclick="openTab('command_center')">المكاتب</button>
         <span id="topUserName">Agent</span>
-        <button class="danger" onclick="logout()">EXIT</button>
+        <button class="danger" onclick="logout()">خروج</button>
       </div>
     </header>
 
@@ -400,41 +415,88 @@ const HTML_PAGE = `<!DOCTYPE html>
           <div class="offices-grid">
             <div class="office-card" onclick="openTab('command_center')">
               <b>مكتب القيادة العليا</b>
-              <div style="font-size:11px;color:#8b95a5;margin-top:4px;">قرارات وبث طوارئ HQ</div>
-              <div class="office-status"><span class="dot"></span>ACTIVE OFFICE</div>
+              <div style="font-size:11px;color:#8e8e93;margin-top:4px;">قرارات وسجل العمليات</div>
+              <div class="office-status"><span class="dot"></span>نشط</div>
             </div>
             <div class="office-card" onclick="openTab('federal_badge')">
               <b>مكتب الهويات والباجات</b>
-              <div style="font-size:11px;color:#8b95a5;margin-top:4px;">إصدار بطاقات FBI بالصور</div>
-              <div class="office-status"><span class="dot"></span>PRINTING READY</div>
+              <div style="font-size:11px;color:#8e8e93;margin-top:4px;">إصدار بطاقات الهوية بالصور</div>
+              <div class="office-status"><span class="dot"></span>جاهز</div>
             </div>
             <div class="office-card" onclick="openTab('questionnaires')">
-              <b>مكتب القضايا والتحقيق</b>
-              <div style="font-size:11px;color:#8b95a5;margin-top:4px;">نماذج الأقسام وتوجيهها</div>
-              <div class="office-status"><span class="dot"></span>ROUTING LIVE</div>
+              <b>مكتب النماذج والتعبئة</b>
+              <div style="font-size:11px;color:#8e8e93;margin-top:4px;">نماذج الأقسام الرسمية</div>
+              <div class="office-status"><span class="dot"></span>مباشر</div>
             </div>
             <div class="office-card" onclick="openTab('mdt')">
               <b>مكتب MDT والسجلات</b>
-              <div style="font-size:11px;color:#8b95a5;margin-top:4px;">لوحات، تعاميم، وبلاغات</div>
-              <div class="office-status"><span class="dot"></span>SYNCED</div>
+              <div style="font-size:11px;color:#8e8e93;margin-top:4px;">لوحات وتعاميم</div>
+              <div class="office-status"><span class="dot"></span>متصل</div>
             </div>
           </div>
 
           <div class="kpi-grid">
-            <div class="kpi"><div class="lbl">Active Agents</div><div class="val" id="kpiAgents">0</div></div>
-            <div class="kpi"><div class="lbl">MDT Records</div><div class="val" id="kpiMdt">0</div></div>
-            <div class="kpi"><div class="lbl">Reports</div><div class="val" id="kpiReports">0</div></div>
-            <div class="kpi"><div class="lbl">Open Cases</div><div class="val" id="kpiCases">0</div></div>
-            <div class="kpi"><div class="lbl">Units</div><div class="val" id="kpiUnits">0</div></div>
-            <div class="kpi"><div class="lbl">Requests</div><div class="val" id="kpiRequests">0</div></div>
+            <div class="kpi"><div class="lbl">نشطون</div><div class="val" id="kpiAgents">0</div></div>
+            <div class="kpi"><div class="lbl">سجلات MDT</div><div class="val" id="kpiMdt">0</div></div>
+            <div class="kpi"><div class="lbl">تقارير</div><div class="val" id="kpiReports">0</div></div>
+            <div class="kpi"><div class="lbl">قضايا</div><div class="val" id="kpiCases">0</div></div>
+            <div class="kpi"><div class="lbl">وحدات</div><div class="val" id="kpiUnits">0</div></div>
+            <div class="kpi"><div class="lbl">طلبات</div><div class="val" id="kpiRequests">0</div></div>
           </div>
-          <div class="panel"><div class="panel-head"><span>AUDIT LOGS</span></div><table><thead><tr><th>Actor</th><th>Action</th><th>Details</th></tr></thead><tbody id="cmdLogsTable"></tbody></table></div>
+          <div class="panel"><div class="panel-head"><span>سجل التدقيق</span></div><table><thead><tr><th>العضو</th><th>الإجراء</th><th>التفاصيل</th></tr></thead><tbody id="cmdLogsTable"></tbody></table></div>
+        </section>
+
+        <section id="tab-owner_settings" class="hidden">
+          <div class="grid-2">
+            <div class="panel">
+              <div class="panel-head"><span>إعدادات الأونر — إنشاء قسم جديد</span><span class="tag">OWNER ONLY</span></div>
+              <div class="form-row">
+                <input id="secTitle" placeholder="اسم القسم (مثال: استبيان الأعضاء / تعليمات)" />
+                <select id="secKind" onchange="toggleSectionBuilderFields()">
+                  <option value="poll">استبيان (تصويت)</option>
+                  <option value="board">لوحة إعلانات / تعليمات (بدون تعبئة)</option>
+                  <option value="form">نموذج تعبئة مخصص</option>
+                  <option value="log">سجل / أرشيف قيود</option>
+                </select>
+              </div>
+              <div class="form-row">
+                <textarea id="secDesc" rows="2" placeholder="وصف القسم أو السؤال الرئيسي للاستبيان"></textarea>
+              </div>
+              <div id="secPollBox" class="form-row">
+                <input id="secOptions" placeholder="خيارات الاستبيان مفصولة بفاصلة (مثال: موافق, مرفوض, مؤجل)" />
+              </div>
+              <div id="secFieldsBox" class="form-row hidden">
+                <input id="secFields" placeholder="حقول النموذج مفصولة بفاصلة (مثال: الاسم, الرتبة, الملاحظة)" />
+              </div>
+              <button class="primary" onclick="createCustomSection()">إنشاء القسم</button>
+            </div>
+
+            <div class="panel">
+              <div class="panel-head"><span>الأقسام المخصصة الحالية</span></div>
+              <table><thead><tr><th>القسم</th><th>النوع</th><th>إجراء</th></tr></thead><tbody id="ownerSectionsTable"></tbody></table>
+            </div>
+          </div>
+        </section>
+
+        <section id="tab-custom_section" class="hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <div><span id="activeSecTitle">قسم</span> <span class="tag" id="activeSecKind">BOARD</span></div>
+              <button class="danger" id="deleteSecBtn" onclick="deleteActiveSection()">حذف القسم</button>
+            </div>
+            <div id="activeSecDesc" style="color:#b3b3b3;font-size:13px;margin-bottom:14px;"></div>
+            <div id="activeSecBody"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><span>المحتوى / الإرسالات المسجلة</span></div>
+            <div id="activeSecSubmissions"></div>
+          </div>
         </section>
 
         <section id="tab-federal_badge" class="hidden">
           <div class="grid-2">
             <div class="panel">
-              <div class="panel-head"><span>FBI ID CARD BUILDER</span></div>
+              <div class="panel-head"><span>مصمم بطاقة الهوية (BLACK OPS)</span></div>
               <div class="form-row">
                 <input id="bdgFirst" placeholder="First Name" value="David" oninput="syncBadgePreview()" />
                 <input id="bdgLast" placeholder="Last Name" value="Mark" oninput="syncBadgePreview()" />
@@ -448,50 +510,50 @@ const HTML_PAGE = `<!DOCTYPE html>
                 <input id="bdgDob" placeholder="DOB / Issued" value="02/07/1978" oninput="syncBadgePreview()" />
               </div>
               <div class="form-row">
-                <input id="bdgClearance" placeholder="Clearance" value="FEDERAL-ACTIVE" oninput="syncBadgePreview()" />
-                <input id="bdgBalance" placeholder="Radio / Clearance Code" value="CH-4.2" oninput="syncBadgePreview()" />
+                <input id="bdgClearance" placeholder="Clearance" value="BLACK-OPS" oninput="syncBadgePreview()" />
+                <input id="bdgBalance" placeholder="Radio / Code" value="CH-4.2" oninput="syncBadgePreview()" />
               </div>
               <div class="form-row" style="align-items:center;">
                 <input id="bdgPhotoInput" type="file" accept="image/*" />
-                <button type="button" class="secondary" onclick="clearBadgePhoto()">مسح الصورة</button>
+                <button type="button" onclick="clearBadgePhoto()">مسح الصورة</button>
               </div>
               <div class="form-row">
-                <button type="button" onclick="saveFederalBadge()">إصدار وعرض الباج</button>
-                <button type="button" class="secondary" onclick="downloadBadgePng()">تحميل PNG</button>
+                <button type="button" class="primary" onclick="saveFederalBadge()">إصدار وعرض الباج</button>
+                <button type="button" onclick="downloadBadgePng()">تحميل PNG</button>
               </div>
 
               <div id="badgeCardPreview" class="id-card-shell" style="margin-top:12px;">
                 <div class="id-card-header">
                   <div style="display:flex;align-items:center;gap:10px;">
-                    <svg class="fbi-blue-emblem" viewBox="0 0 120 120">
-                      <circle cx="60" cy="60" r="54" fill="#0b1d48" stroke="#93c5fd" stroke-width="4"/>
-                      <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#1d4ed8" stroke="#fff" stroke-width="2.5"/>
-                      <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FBI</text>
+                    <svg class="fib-emblem" viewBox="0 0 120 120">
+                      <circle cx="60" cy="60" r="54" fill="#090909" stroke="#737373" stroke-width="3"/>
+                      <path d="M60 24L88 36V61C88 80 76 92 60 100C44 92 32 80 32 61V36L60 24Z" fill="#181818" stroke="#fff" stroke-width="2"/>
+                      <text x="60" y="68" text-anchor="middle" fill="#fff" font-size="24" font-weight="900">FIB</text>
                     </svg>
                     <div>
-                      <div style="font-size:11px;letter-spacing:2px;color:#bfdbfe;">FEDERAL PORTAL</div>
-                      <div style="font-size:16px;font-weight:900;">بطاقة هوية عميل FBI</div>
+                      <div style="font-size:11px;letter-spacing:2px;color:#a3a3a3;">BLACK OPS PORTAL</div>
+                      <div style="font-size:16px;font-weight:900;">بطاقة هوية FIB</div>
                     </div>
                   </div>
-                  <span class="tag" id="pvBadgeTag">FEDERAL</span>
+                  <span class="tag" id="pvBadgeTag">6697260</span>
                 </div>
                 <div class="id-card-body">
                   <div class="id-top-row">
                     <div>
-                      <div style="font-size:10px;color:#60a5fa;letter-spacing:1.5px;">IDENTITY NO.</div>
+                      <div style="font-size:10px;color:#8e8e93;letter-spacing:1.5px;">IDENTITY NO.</div>
                       <div id="pvIdNo" style="font-size:28px;font-weight:900;letter-spacing:2px;">6697260</div>
                       <div class="barcode"></div>
                       <div id="pvFullName" style="font-size:22px;font-weight:900;">David Mark</div>
                     </div>
                     <div class="photo-box">
                       <img id="pvPhotoImg" class="hidden" alt="Agent" />
-                      <span id="pvPhotoPlaceholder" style="font-size:11px;color:#64748b;">NO PHOTO</span>
+                      <span id="pvPhotoPlaceholder" style="font-size:11px;color:#666;">NO PHOTO</span>
                       <div class="photo-badge" id="pvPhotoRank">SPECIAL AGENT</div>
                     </div>
                   </div>
                   <div class="pills">
                     <span class="pill">● ON DUTY</span>
-                    <span class="pill" id="pvClearancePill">FEDERAL-ACTIVE</span>
+                    <span class="pill" id="pvClearancePill">BLACK-OPS</span>
                     <span class="pill">✓ VERIFIED</span>
                   </div>
                   <div class="info-grid">
@@ -502,30 +564,30 @@ const HTML_PAGE = `<!DOCTYPE html>
                     <div class="info-cell"><small>RADIO FREQ</small><b id="pvFreq">CH-4.2</b></div>
                     <div class="info-cell"><small>RANK</small><b id="pvRank">SPECIAL AGENT</b></div>
                   </div>
-                  <div class="mrz" id="pvMrz">FBI&lt;US&lt;MARK&lt;&lt;DAVID&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
+                  <div class="mrz" id="pvMrz">FIB&lt;US&lt;MARK&lt;&lt;DAVID&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;&lt;</div>
                 </div>
               </div>
               <canvas id="badgeExportCanvas" width="920" height="1180" class="hidden"></canvas>
             </div>
 
             <div class="panel">
-              <div class="panel-head"><span>ISSUED BADGES</span></div>
-              <table><thead><tr><th>Code</th><th>Name</th><th>Rank</th><th>View</th></tr></thead><tbody id="badgesArchiveTable"></tbody></table>
+              <div class="panel-head"><span>الباجات الصادرة</span></div>
+              <table><thead><tr><th>الرمز</th><th>الاسم</th><th>الرتبة</th><th>عرض</th></tr></thead><tbody id="badgesArchiveTable"></tbody></table>
             </div>
           </div>
         </section>
 
         <section id="tab-questionnaires" class="hidden">
           <div class="panel">
-            <div class="form-row"><select id="qDeptSelect" onchange="renderQuestionnairesTab()"></select><button onclick="submitQuestionnaire()">Save</button></div>
+            <div class="form-row"><select id="qDeptSelect" onchange="renderQuestionnairesTab()"></select><button class="primary" onclick="submitQuestionnaire()">حفظ</button></div>
             <div id="qFormFields" class="form-row"></div>
           </div>
         </section>
 
         <section id="tab-mdt" class="hidden">
           <div class="panel">
-            <div class="form-row"><input id="mdtPlate" placeholder="Plate/ID" /><input id="mdtName" placeholder="Subject" /><button onclick="addMdt()">Save</button></div>
-            <table><thead><tr><th>ID</th><th>Subject</th><th>By</th></tr></thead><tbody id="mdtTable"></tbody></table>
+            <div class="form-row"><input id="mdtPlate" placeholder="اللوحة / المعرف" /><input id="mdtName" placeholder="الاسم" /><button class="primary" onclick="addMdt()">حفظ</button></div>
+            <table><thead><tr><th>المعرف</th><th>الاسم</th><th>بواسطة</th></tr></thead><tbody id="mdtTable"></tbody></table>
           </div>
         </section>
       </main>
@@ -534,7 +596,7 @@ const HTML_PAGE = `<!DOCTYPE html>
 
   <div id="badgeModal" class="modal-backdrop hidden" onclick="if(event.target===this)this.classList.add('hidden')">
     <div class="modal-box">
-      <div class="panel-head"><span id="modalTitle">BADGE</span><button class="secondary" onclick="badgeModal.classList.add('hidden')">CLOSE</button></div>
+      <div class="panel-head"><span id="modalTitle">BADGE</span><button onclick="badgeModal.classList.add('hidden')">إغلاق</button></div>
       <img id="modalImg" style="width:100%;border-radius:12px;" />
     </div>
   </div>
@@ -542,6 +604,7 @@ const HTML_PAGE = `<!DOCTYPE html>
   <script>
     const DEPT_QUESTIONNAIRES = ${DEPT_JSON};
     let me = null, loadedBadgePhotoUrl = "", cachedBadges = {}, activeTab = "command_center";
+    let customSections = [], activeSectionId = null, activeSectionSubmissions = [];
 
     async function api(url, method = "GET", body = null) {
       const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : null });
@@ -549,27 +612,41 @@ const HTML_PAGE = `<!DOCTYPE html>
       return { ok: res.ok, data };
     }
 
-    function openTab(tab) {
+    function openTab(tab, sectionId = null) {
       activeTab = tab;
+      if (sectionId) activeSectionId = sectionId;
       document.querySelectorAll("main section").forEach((s) => s.classList.add("hidden"));
       document.getElementById("tab-" + tab)?.classList.remove("hidden");
       renderNav();
       if (tab === "command_center") loadCommandCenter();
+      if (tab === "owner_settings") loadOwnerSections();
+      if (tab === "custom_section") loadCustomSectionView();
       if (tab === "federal_badge") loadBadges();
       if (tab === "questionnaires") renderQuestionnairesTab();
       if (tab === "mdt") loadMdt();
     }
 
     function renderNav() {
-      const items = [
+      const base = [
         ["command_center", "مكتب القيادة العليا"],
         ["federal_badge", "مكتب الهويات والباجات"],
-        ["questionnaires", "مكتب القضايا والنماذج"],
+        ["questionnaires", "مكتب النماذج والتعبئة"],
         ["mdt", "مكتب MDT والسجلات"]
       ];
-      sidebar.innerHTML = "<div class=\\"nav-cat\\">OFFICES</div>" + items.map(([k, l]) =>
-        "<button class=\\"nav-btn " + (activeTab === k ? "active" : "") + "\\" onclick=\\"openTab('" + k + "');sidebar.classList.remove('open')\\"><span>" + l + "</span><span>›</span></button>"
+      let html = "<div class=\\"nav-cat\\">المكاتب</div>" + base.map(([k, l]) =>
+        "<button class=\\"nav-btn " + (activeTab === k ? "active" : "") + "\\" onclick=\\"openTab('" + k + "');sidebar.classList.remove('open')\\"><span>" + l + "</span><span>‹</span></button>"
       ).join("");
+
+      if (customSections.length) {
+        html += "<div class=\\"nav-cat\\">أقسام مخصصة</div>" + customSections.map((s) =>
+          "<button class=\\"nav-btn " + (activeTab === "custom_section" && activeSectionId === s.id ? "active" : "") + "\\" onclick=\\"openTab('custom_section'," + s.id + ");sidebar.classList.remove('open')\\"><span>" + s.title + "</span><span>" + s.kind + "</span></button>"
+        ).join("");
+      }
+
+      if (me && me.rank === "OWNER") {
+        html += "<div class=\\"nav-cat\\">OWNER</div><button class=\\"nav-btn " + (activeTab === "owner_settings" ? "active" : "") + "\\" onclick=\\"openTab('owner_settings');sidebar.classList.remove('open')\\"><span>إعدادات الأونر (الأقسام)</span><span>⚙</span></button>";
+      }
+      sidebar.innerHTML = html;
     }
 
     async function boot() {
@@ -579,6 +656,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       loginView.classList.add("hidden");
       appView.classList.remove("hidden");
       topUserName.innerText = me.full_name || me.username;
+      await loadCustomSectionsList();
       renderNav();
       syncBadgePreview();
       loadCommandCenter();
@@ -586,10 +664,114 @@ const HTML_PAGE = `<!DOCTYPE html>
 
     async function login() {
       const r = await api("/api/login", "POST", { username: loginUser.value.trim(), password: loginPass.value });
-      if (!r.ok) { loginErr.innerText = r.data.error || "Failed"; return; }
+      if (!r.ok) { loginErr.innerText = r.data.error || "فشل الدخول"; return; }
       location.reload();
     }
     async function logout() { await api("/api/logout", "POST"); location.reload(); }
+
+    function toggleSectionBuilderFields() {
+      const kind = secKind.value;
+      secPollBox.classList.toggle("hidden", kind !== "poll");
+      secFieldsBox.classList.toggle("hidden", kind !== "form");
+    }
+
+    async function loadCustomSectionsList() {
+      const r = await api("/api/sections");
+      customSections = r.ok && Array.isArray(r.data) ? r.data : [];
+    }
+
+    async function loadOwnerSections() {
+      await loadCustomSectionsList();
+      renderNav();
+      ownerSectionsTable.innerHTML = customSections.map((s) =>
+        "<tr><td><b>" + s.title + "</b></td><td><span class=\\"tag\\">" + s.kind + "</span></td><td><button onclick=\\"openTab('custom_section'," + s.id + ")\\">فتح</button></td></tr>"
+      ).join("") || "<tr><td colspan=\\"3\\">لا توجد أقسام مخصصة بعد</td></tr>";
+    }
+
+    async function createCustomSection() {
+      const title = secTitle.value.trim();
+      if (!title) return alert("اكتب اسم القسم");
+      const kind = secKind.value;
+      const description = secDesc.value.trim();
+      const options = secOptions.value.split(",").map((x) => x.trim()).filter(Boolean);
+      const fields = secFields.value.split(",").map((x) => x.trim()).filter(Boolean);
+      const r = await api("/api/owner/sections", "POST", { title, kind, description, options, fields });
+      if (!r.ok) return alert(r.data.error || "فشل الإنشاء");
+      secTitle.value = ""; secDesc.value = ""; secOptions.value = ""; secFields.value = "";
+      await loadOwnerSections();
+      openTab("custom_section", r.data.id);
+    }
+
+    async function deleteActiveSection() {
+      if (!activeSectionId) return;
+      const r = await api("/api/owner/sections/" + activeSectionId, "DELETE");
+      if (!r.ok) return alert(r.data.error || "فشل الحذف");
+      activeSectionId = null;
+      await loadCustomSectionsList();
+      openTab("owner_settings");
+    }
+
+    async function loadCustomSectionView() {
+      if (!activeSectionId) return;
+      const r = await api("/api/sections/" + activeSectionId);
+      if (!r.ok) return;
+      const sec = r.data.section;
+      activeSectionSubmissions = r.data.submissions || [];
+      activeSecTitle.innerText = sec.title;
+      activeSecKind.innerText = sec.kind.toUpperCase();
+      activeSecDesc.innerText = sec.description || "";
+      deleteSecBtn.classList.toggle("hidden", !(me && me.rank === "OWNER"));
+
+      if (sec.kind === "poll") {
+        const opts = (sec.config_json && sec.config_json.options) || ["نعم", "لا"];
+        activeSecBody.innerHTML = "<div class=\\"form-row\\">" + opts.map((o) =>
+          "<button class=\\"primary\\" onclick=\\"submitSectionVote('" + o.replace(/'/g, "") + "')\\">تصويت: " + o + "</button>"
+        ).join("") + "</div>";
+        const total = activeSectionSubmissions.length || 1;
+        activeSecSubmissions.innerHTML = opts.map((o) => {
+          const cnt = activeSectionSubmissions.filter((x) => x.payload_json && x.payload_json.option === o).length;
+          const pct = Math.round((cnt / total) * 100);
+          return "<div class=\\"poll-bar-wrap\\"><div class=\\"poll-bar-fill\\" style=\\"width:" + pct + "%\\"></div><div class=\\"poll-bar-label\\"><span>" + o + "</span><span>" + cnt + " (" + pct + "%)</span></div></div>";
+        }).join("");
+        return;
+      }
+
+      if (sec.kind === "form") {
+        const fields = (sec.config_json && sec.config_json.fields) || ["المحتوى"];
+        activeSecBody.innerHTML = "<div class=\\"form-row\\">" + fields.map((f, i) =>
+          "<input data-sfield=\\"" + i + "\\" placeholder=\\"" + f + "\\" />"
+        ).join("") + "<button class=\\"primary\\" onclick=\\"submitSectionForm()\\">إرسال</button></div>";
+      } else if (sec.kind === "log") {
+        activeSecBody.innerHTML = "<div class=\\"form-row\\"><input id=\\"secLogRef\\" placeholder=\\"المرجع / الرقم\\" /><input id=\\"secLogNote\\" placeholder=\\"القيد المختصر\\" /><button class=\\"primary\\" onclick=\\"submitSectionLog()\\">إضافة قيد</button></div>";
+      } else {
+        activeSecBody.innerHTML = "<div class=\\"form-row\\"><textarea id=\\"secBoardText\\" rows=\\"2\\" placeholder=\\"اكتب تعميماً أو ملاحظة للقسم (اختياري)\\"></textarea><button class=\\"primary\\" onclick=\\"submitSectionBoard()\\">نشر</button></div>";
+      }
+
+      activeSecSubmissions.innerHTML = "<table><thead><tr><th>العضو</th><th>المحتوى</th></tr></thead><tbody>" +
+        (activeSectionSubmissions.map((x) => "<tr><td>" + x.created_by + "</td><td>" + JSON.stringify(x.payload_json) + "</td></tr>").join("") || "<tr><td colspan=\\"2\\">لا توجد إدخالات</td></tr>") +
+        "</tbody></table>";
+    }
+
+    async function submitSectionVote(option) {
+      await api("/api/sections/" + activeSectionId + "/submissions", "POST", { option });
+      loadCustomSectionView();
+    }
+    async function submitSectionForm() {
+      const payload = {};
+      document.querySelectorAll("#activeSecBody [data-sfield]").forEach((el) => { payload["field_" + el.dataset.sfield] = el.value.trim(); });
+      await api("/api/sections/" + activeSectionId + "/submissions", "POST", payload);
+      loadCustomSectionView();
+    }
+    async function submitSectionLog() {
+      await api("/api/sections/" + activeSectionId + "/submissions", "POST", { ref: secLogRef.value.trim(), note: secLogNote.value.trim() });
+      loadCustomSectionView();
+    }
+    async function submitSectionBoard() {
+      const note = secBoardText.value.trim();
+      if (!note) return;
+      await api("/api/sections/" + activeSectionId + "/submissions", "POST", { note });
+      loadCustomSectionView();
+    }
 
     function syncBadgePreview() {
       const first = (bdgFirst.value || "David").trim();
@@ -598,7 +780,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       const rank = (bdgRank.value || "SPECIAL AGENT").trim();
       const unit = (bdgUnit.value || "Los Santos HQ").trim();
       const dob = (bdgDob.value || "02/07/1978").trim();
-      const clr = (bdgClearance.value || "FEDERAL-ACTIVE").trim();
+      const clr = (bdgClearance.value || "BLACK-OPS").trim();
       const freq = (bdgBalance.value || "CH-4.2").trim();
 
       pvIdNo.innerText = idNo;
@@ -612,7 +794,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       pvPhotoRank.innerText = rank;
       pvClearancePill.innerText = clr;
       pvBadgeTag.innerText = idNo;
-      pvMrz.innerText = "FBI<US<" + last.toUpperCase() + "<<" + first.toUpperCase() + "<<<<<<<<<<<<<<<<<<<<<" + idNo;
+      pvMrz.innerText = "FIB<US<" + last.toUpperCase() + "<<" + first.toUpperCase() + "<<<<<<<<<<<<<<<<<<<<<" + idNo;
 
       if (loadedBadgePhotoUrl) {
         pvPhotoImg.src = loadedBadgePhotoUrl;
@@ -654,15 +836,13 @@ const HTML_PAGE = `<!DOCTYPE html>
         syncBadgePreview();
         const c = badgeExportCanvas, ctx = c.getContext("2d");
         const grad = ctx.createLinearGradient(0, 0, 0, c.height);
-        grad.addColorStop(0, "#101b38"); grad.addColorStop(0.45, "#07090f"); grad.addColorStop(1, "#000000");
+        grad.addColorStop(0, "#141414"); grad.addColorStop(0.5, "#070707"); grad.addColorStop(1, "#000000");
         ctx.fillStyle = grad; ctx.fillRect(0, 0, c.width, c.height);
 
-        const hGrad = ctx.createLinearGradient(0, 0, c.width, 0);
-        hGrad.addColorStop(0, "#0b1d48"); hGrad.addColorStop(0.65, "#1d4ed8"); hGrad.addColorStop(1, "#0f172a");
-        ctx.fillStyle = hGrad; ctx.fillRect(0, 0, c.width, 130);
-        ctx.fillStyle = "#ffffff"; ctx.font = "900 38px system-ui"; ctx.fillText("بطاقة هوية عميل FBI", 38, 76);
+        ctx.fillStyle = "#0d0d0d"; ctx.fillRect(0, 0, c.width, 130);
+        ctx.fillStyle = "#ffffff"; ctx.font = "900 38px system-ui"; ctx.fillText("بطاقة هوية FIB", 38, 76);
 
-        ctx.fillStyle = "#60a5fa"; ctx.font = "700 22px monospace"; ctx.fillText("IDENTITY NO.", 42, 200);
+        ctx.fillStyle = "#8e8e93"; ctx.font = "700 22px monospace"; ctx.fillText("IDENTITY NO.", 42, 200);
         ctx.fillStyle = "#ffffff"; ctx.font = "900 58px monospace"; ctx.fillText(pvIdNo.innerText, 42, 265);
         ctx.fillStyle = "#ffffff"; ctx.font = "900 44px system-ui"; ctx.fillText(pvFullName.innerText, 42, 390);
 
@@ -673,23 +853,23 @@ const HTML_PAGE = `<!DOCTYPE html>
             ["RADIO FREQ", pvFreq.innerText, 42, 750], ["RANK", pvRank.innerText, 476, 750]
           ];
           cells.forEach(([k, v, x, y]) => {
-            ctx.fillStyle = "#0b0e17"; ctx.fillRect(x, y, 402, 112);
-            ctx.strokeStyle = "#1e3a8a"; ctx.lineWidth = 2; ctx.strokeRect(x, y, 402, 112);
-            ctx.fillStyle = "#60a5fa"; ctx.font = "700 18px monospace"; ctx.fillText(k, x + 20, y + 36);
+            ctx.fillStyle = "#0a0a0a"; ctx.fillRect(x, y, 402, 112);
+            ctx.strokeStyle = "#333333"; ctx.lineWidth = 2; ctx.strokeRect(x, y, 402, 112);
+            ctx.fillStyle = "#8e8e93"; ctx.font = "700 18px monospace"; ctx.fillText(k, x + 20, y + 36);
             ctx.fillStyle = "#ffffff"; ctx.font = "800 30px system-ui"; ctx.fillText(v, x + 20, y + 84);
           });
-          ctx.fillStyle = "#64748b"; ctx.font = "600 20px monospace"; ctx.fillText(pvMrz.innerText, 42, 960);
+          ctx.fillStyle = "#666666"; ctx.font = "600 20px monospace"; ctx.fillText(pvMrz.innerText, 42, 960);
           resolve(c.toDataURL("image/png"));
         };
 
-        ctx.strokeStyle = "#3b82f6"; ctx.lineWidth = 4; ctx.strokeRect(640, 175, 238, 286);
+        ctx.strokeStyle = "#525252"; ctx.lineWidth = 4; ctx.strokeRect(640, 175, 238, 286);
         if (loadedBadgePhotoUrl) {
           const img = new Image();
           img.onload = () => { ctx.drawImage(img, 642, 177, 234, 282); drawRest(); };
           img.onerror = drawRest;
           img.src = loadedBadgePhotoUrl;
         } else {
-          ctx.fillStyle = "#0b0f19"; ctx.fillRect(642, 177, 234, 282);
+          ctx.fillStyle = "#090909"; ctx.fillRect(642, 177, 234, 282);
           drawRest();
         }
       });
@@ -699,18 +879,18 @@ const HTML_PAGE = `<!DOCTYPE html>
       const fullName = (bdgFirst.value.trim() + " " + bdgLast.value.trim()).trim() || "David Mark";
       const badgeImageUrl = await exportBadgeCanvas();
       const r = await api("/api/badges", "POST", {
-        badge_code: bdgIdNo.value.trim() || "FBI-ID",
+        badge_code: bdgIdNo.value.trim() || "FIB-ID",
         full_name: fullName,
         rank_title: bdgRank.value.trim() || "SPECIAL AGENT",
         unit_name: bdgUnit.value.trim() || "HQ",
-        clearance_level: bdgClearance.value.trim() || "FEDERAL-ACTIVE",
+        clearance_level: bdgClearance.value.trim() || "BLACK-OPS",
         issued_date: bdgDob.value.trim() || new Date().toISOString().slice(0, 10),
         photo_data_url: loadedBadgePhotoUrl,
         badge_image_url: badgeImageUrl
       });
-      if (!r.ok) return alert(r.data.error || "Failed");
+      if (!r.ok) return alert(r.data.error || "فشل الإصدار");
       await loadBadges();
-      modalTitle.innerText = "FBI ID — " + r.data.badge_code;
+      modalTitle.innerText = "FIB ID — " + r.data.badge_code;
       modalImg.src = badgeImageUrl;
       badgeModal.classList.remove("hidden");
     }
@@ -719,7 +899,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       const url = await exportBadgeCanvas();
       const a = document.createElement("a");
       a.href = url;
-      a.download = (bdgIdNo.value || "fbi-id") + ".png";
+      a.download = (bdgIdNo.value || "fib-id") + ".png";
       a.click();
     }
 
@@ -729,13 +909,13 @@ const HTML_PAGE = `<!DOCTYPE html>
       cachedBadges = {};
       (r.data || []).forEach((b) => { cachedBadges[b.id] = b; });
       badgesArchiveTable.innerHTML = (r.data || []).map((b) =>
-        "<tr><td><b>" + b.badge_code + "</b></td><td>" + b.full_name + "</td><td>" + b.rank_title + "</td><td><button class=\\"secondary\\" style=\\"padding:4px 8px;\\" onclick=\\"viewBadge(" + b.id + ")\\">View</button></td></tr>"
+        "<tr><td><b>" + b.badge_code + "</b></td><td>" + b.full_name + "</td><td>" + b.rank_title + "</td><td><button onclick=\\"viewBadge(" + b.id + ")\\">عرض</button></td></tr>"
       ).join("");
     }
     function viewBadge(id) {
       const b = cachedBadges[id];
       if (!b || !b.badge_image_url) return;
-      modalTitle.innerText = "FBI ID — " + b.badge_code;
+      modalTitle.innerText = "FIB ID — " + b.badge_code;
       modalImg.src = b.badge_image_url;
       badgeModal.classList.remove("hidden");
     }
@@ -755,7 +935,7 @@ const HTML_PAGE = `<!DOCTYPE html>
       const answers = {};
       document.querySelectorAll("#qFormFields [data-qkey]").forEach((el) => { answers[el.dataset.qkey] = el.value.trim(); });
       const r = await api("/api/questionnaires", "POST", { dept_key: qDeptSelect.value, answers });
-      if (r.ok) alert("Saved");
+      if (r.ok) alert("تم الحفظ");
     }
     async function loadMdt() {
       const r = await api("/api/mdt");
@@ -789,7 +969,7 @@ const server = http.createServer(async (req, res) => {
     if (url === "/api/login" && req.method === "POST") {
       const { username, password } = await parseBody(req);
       const q = await pool.query("SELECT * FROM fbi_users WHERE username=$1", [username]);
-      if (!q.rows.length || q.rows[0].password_hash !== hashPass(password || "")) return sendJson(res, 401, { error: "Invalid credentials" });
+      if (!q.rows.length || q.rows[0].password_hash !== hashPass(password || "")) return sendJson(res, 401, { error: "بيانات الدخول غير صحيحة" });
       const u = q.rows[0], token = crypto.randomBytes(24).toString("hex");
       sessions.set(token, { id: u.id, username: u.username, rank: u.rank });
       await logAudit(u.username, "LOGIN", u.rank);
@@ -811,12 +991,61 @@ const server = http.createServer(async (req, res) => {
     const me = meQ.rows[0];
     if (url === "/api/me") return sendJson(res, 200, me);
 
+    if (url === "/api/sections" && req.method === "GET") {
+      const rows = (await pool.query("SELECT id,title,kind,description,config_json,created_by,created_at FROM fbi_custom_sections ORDER BY id ASC")).rows;
+      return sendJson(res, 200, rows);
+    }
+
+    if (url === "/api/owner/sections" && req.method === "POST") {
+      if (me.rank !== "OWNER") return sendJson(res, 403, { error: "Owner only" });
+      const b = await parseBody(req);
+      const title = String(b.title || "").trim();
+      const kind = ["poll", "board", "form", "log"].includes(b.kind) ? b.kind : "board";
+      if (!title) return sendJson(res, 400, { error: "Missing title" });
+      const cfg = {
+        options: Array.isArray(b.options) && b.options.length ? b.options.slice(0, 10) : ["موافق", "مرفوض"],
+        fields: Array.isArray(b.fields) && b.fields.length ? b.fields.slice(0, 12) : ["المحتوى"]
+      };
+      const ins = await pool.query(
+        "INSERT INTO fbi_custom_sections (title,kind,description,config_json,created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+        [title, kind, String(b.description || "").trim(), JSON.stringify(cfg), me.username]
+      );
+      await logAudit(me.username, "OWNER_CREATE_SECTION", `${title} (${kind})`);
+      return sendJson(res, 201, { ok: true, id: ins.rows[0].id });
+    }
+
+    if (url.startsWith("/api/owner/sections/") && req.method === "DELETE") {
+      if (me.rank !== "OWNER") return sendJson(res, 403, { error: "Owner only" });
+      const id = parseNumericId(url);
+      if (!id) return sendJson(res, 400, { error: "Invalid id" });
+      await pool.query("DELETE FROM fbi_custom_sections WHERE id=$1", [id]);
+      await logAudit(me.username, "OWNER_DELETE_SECTION", `id=${id}`);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (/^\/api\/sections\/\d+$/.test(url) && req.method === "GET") {
+      const id = parseNumericId(url);
+      const secQ = await pool.query("SELECT * FROM fbi_custom_sections WHERE id=$1", [id]);
+      if (!secQ.rows.length) return sendJson(res, 404, { error: "Not found" });
+      const subs = (await pool.query("SELECT * FROM fbi_section_submissions WHERE section_id=$1 ORDER BY id DESC LIMIT 100", [id])).rows;
+      return sendJson(res, 200, { section: secQ.rows[0], submissions: subs });
+    }
+
+    if (/^\/api\/sections\/\d+\/submissions$/.test(url) && req.method === "POST") {
+      const id = Number(url.split("/")[3]);
+      const secQ = await pool.query("SELECT id FROM fbi_custom_sections WHERE id=$1", [id]);
+      if (!secQ.rows.length) return sendJson(res, 404, { error: "Not found" });
+      const b = await parseBody(req);
+      await pool.query("INSERT INTO fbi_section_submissions (section_id,payload_json,created_by) VALUES ($1,$2,$3)", [id, JSON.stringify(b || {}), me.username]);
+      return sendJson(res, 201, { ok: true });
+    }
+
     if (url === "/api/badges") {
       if (req.method === "GET") return sendJson(res, 200, (await pool.query("SELECT * FROM fbi_badges ORDER BY id DESC LIMIT 100")).rows);
       const b = await parseBody(req);
       if (!b.full_name || !b.rank_title || !b.unit_name) return sendJson(res, 400, { error: "Missing badge fields" });
-      const code = b.badge_code || `FBI-BDG-${Date.now().toString().slice(-5)}`;
-      const ins = await pool.query("INSERT INTO fbi_badges (badge_code,full_name,rank_title,unit_name,clearance_level,issued_date,photo_data_url,badge_image_url,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id", [code, b.full_name.trim(), b.rank_title.trim(), b.unit_name.trim(), b.clearance_level || "FEDERAL-ACTIVE", b.issued_date || "", b.photo_data_url || "", b.badge_image_url || "", me.username]);
+      const code = b.badge_code || `FIB-BDG-${Date.now().toString().slice(-5)}`;
+      const ins = await pool.query("INSERT INTO fbi_badges (badge_code,full_name,rank_title,unit_name,clearance_level,issued_date,photo_data_url,badge_image_url,created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id", [code, b.full_name.trim(), b.rank_title.trim(), b.unit_name.trim(), b.clearance_level || "BLACK-OPS", b.issued_date || "", b.photo_data_url || "", b.badge_image_url || "", me.username]);
       await logAudit(me.username, "FEDERAL_BADGE_CREATE", `${code} - ${b.full_name}`);
       return sendJson(res, 201, { ok: true, id: ins.rows[0].id, badge_code: code });
     }
@@ -868,4 +1097,4 @@ const server = http.createServer(async (req, res) => {
   } catch (e) { console.error(e); sendJson(res, 500, { error: "Server error" }); }
 });
 
-initDB().then(() => server.listen(PORT, () => console.log("FBI Command Portal running on port", PORT)));
+initDB().then(() => server.listen(PORT, () => console.log("FIB Command Portal running on port", PORT)));
