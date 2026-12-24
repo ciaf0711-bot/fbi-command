@@ -277,7 +277,6 @@ app.post("/api/auth/logout", async (req, res) => {
     res.clearCookie("nc_session", { path: "/" });
     res.json({ ok: true });
   } catch (err) {
-    console.error("Logout error:", err);
     res.status(500).json({ error: "Logout failed" });
   }
 });
@@ -297,7 +296,6 @@ app.get("/api/directory", requireAuth, async (_req, res) => {
     );
     res.json({ rows: q.rows });
   } catch (err) {
-    console.error("Directory error:", err);
     res.status(500).json({ error: "Failed to load directory" });
   }
 });
@@ -317,27 +315,16 @@ app.patch("/api/directory/duty", requireAuth, async (req, res) => {
 
 // ================= CASES =================
 app.get("/api/cases", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_cases ORDER BY created_at DESC LIMIT 100`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_cases ORDER BY created_at DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/cases", requireAuth, async (req, res) => {
   try {
     const caseNumber = "CASE-" + Date.now().toString().slice(-6);
     const q = await pool.query(
       `INSERT INTO public.nc_cases (case_number, title, investigator_id, division, details, related_persons, notes, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,'OPEN') RETURNING *`,
-      [
-        caseNumber,
-        req.body.title,
-        req.user.id,
-        req.body.division || req.user.division,
-        req.body.details || "",
-        req.body.related_persons || "",
-        req.body.notes || "",
-      ]
+      [caseNumber, req.body.title, req.user.id, req.body.division || req.user.division, req.body.details || "", req.body.related_persons || "", req.body.notes || ""]
     );
     res.status(201).json(q.rows[0]);
   } catch (err) {
@@ -347,91 +334,58 @@ app.post("/api/cases", requireAuth, async (req, res) => {
 
 // ================= REPORTS =================
 app.get("/api/reports", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_reports ORDER BY id DESC LIMIT 100`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_reports ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/reports", requireAuth, async (req, res) => {
   try {
     const num = "RPT-" + Date.now().toString().slice(-6);
     const q = await pool.query(
       `INSERT INTO public.nc_reports (report_number, title, author_id, division, report_type, details, related_persons, notes, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING REVIEW') RETURNING *`,
-      [
-        num,
-        req.body.title,
-        req.user.id,
-        req.body.division || req.user.division,
-        req.body.report_type || "Incident Report",
-        req.body.details || "",
-        req.body.related_persons || "",
-        req.body.notes || "",
-      ]
+      [num, req.body.title, req.user.id, req.body.division || req.user.division, req.body.report_type || "Incident Report", req.body.details || "", req.body.related_persons || "", req.body.notes || ""]
     );
     res.status(201).json(q.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
-
 app.patch("/api/reports/:id/status", requireAuth, requireRole("SUPERVISOR"), async (req, res) => {
   const allowed = ["PENDING REVIEW", "UNDER REVIEW", "APPROVED", "REJECTED", "ARCHIVED"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
-  const q = await pool.query(`UPDATE public.nc_reports SET status = $1 WHERE id = $2 RETURNING *`, [
-    req.body.status,
-    req.params.id,
-  ]);
+  const q = await pool.query(`UPDATE public.nc_reports SET status = $1 WHERE id = $2 RETURNING *`, [req.body.status, req.params.id]);
   res.json(q.rows[0] || {});
 });
 
 // ================= TASKS =================
 app.get("/api/tasks", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_tasks ORDER BY id DESC LIMIT 100`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_tasks ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/tasks", requireAuth, async (req, res) => {
   try {
     const q = await pool.query(
       `INSERT INTO public.nc_tasks (title, description, assigned_to, assigned_by, division, priority, status)
        VALUES ($1,$2,$3,$4,$5,$6,'ASSIGNED') RETURNING *`,
-      [
-        req.body.title,
-        req.body.description || "",
-        req.body.assigned_to || null,
-        req.user.id,
-        req.body.division || req.user.division,
-        req.body.priority || "MEDIUM",
-      ]
+      [req.body.title, req.body.description || "", req.body.assigned_to || null, req.user.id, req.body.division || req.user.division, req.body.priority || "MEDIUM"]
     );
     res.status(201).json(q.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
-
 app.patch("/api/tasks/:id/status", requireAuth, async (req, res) => {
   const allowed = ["NEW", "ASSIGNED", "IN PROGRESS", "COMPLETED", "CANCELLED"];
   if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
-  const q = await pool.query(`UPDATE public.nc_tasks SET status = $1 WHERE id = $2 RETURNING *`, [
-    req.body.status,
-    req.params.id,
-  ]);
+  const q = await pool.query(`UPDATE public.nc_tasks SET status = $1 WHERE id = $2 RETURNING *`, [req.body.status, req.params.id]);
   res.json(q.rows[0] || {});
 });
 
 // ================= RECORDS =================
 app.get("/api/records", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_records ORDER BY id DESC LIMIT 100`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_records ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/records", requireAuth, async (req, res) => {
   try {
     const code = "REC-" + Date.now().toString().slice(-6);
@@ -448,12 +402,9 @@ app.post("/api/records", requireAuth, async (req, res) => {
 
 // ================= FIELD OPS =================
 app.get("/api/field-ops", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_field_ops ORDER BY id DESC LIMIT 50`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_field_ops ORDER BY id DESC LIMIT 50`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/field-ops", requireAuth, async (req, res) => {
   try {
     const code = "OP-" + Date.now().toString().slice(-5);
@@ -470,33 +421,22 @@ app.post("/api/field-ops", requireAuth, async (req, res) => {
 
 // ================= EQUIPMENT (OWNER EXCLUSIVE WRITE) =================
 app.get("/api/equipment", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_equipment ORDER BY id DESC`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_equipment ORDER BY id DESC`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/equipment", requireAuth, requireOwner, async (req, res) => {
   try {
     const assetCode = "EQ-" + Date.now().toString().slice(-5);
     const q = await pool.query(
       `INSERT INTO public.nc_equipment (asset_code, name, description, category, image_url, division, status)
        VALUES ($1,$2,$3,$4,$5,$6,'AVAILABLE') RETURNING *`,
-      [
-        assetCode,
-        req.body.name,
-        req.body.description || "",
-        req.body.category || "Tactical",
-        req.body.image_url || "",
-        req.body.division || "General Command",
-      ]
+      [assetCode, req.body.name, req.body.description || "", req.body.category || "Tactical", req.body.image_url || "", req.body.division || "General Command"]
     );
     res.status(201).json(q.rows[0]);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
 });
-
 app.delete("/api/equipment/:id", requireAuth, requireOwner, async (req, res) => {
   await pool.query(`DELETE FROM public.nc_equipment WHERE id = $1`, [req.params.id]);
   res.json({ ok: true });
@@ -505,59 +445,31 @@ app.delete("/api/equipment/:id", requireAuth, requireOwner, async (req, res) => 
 // ================= FILES (PERSISTENT STORAGE) =================
 app.post("/api/files/upload", requireAuth, async (req, res) => {
   try {
-    const {
-      file_name,
-      mime_type,
-      base64_data,
-      entity_type = "GENERAL",
-      entity_id = "",
-    } = req.body || {};
-    if (!file_name || !base64_data) {
-      return res.status(400).json({ error: "Missing file payload" });
-    }
+    const { file_name, mime_type, base64_data, entity_type = "GENERAL", entity_id = "" } = req.body || {};
+    if (!file_name || !base64_data) return res.status(400).json({ error: "Missing file payload" });
     const cleanName = path.basename(String(file_name)).replace(/[^a-zA-Z0-9._-]/g, "_");
     const savedName = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}-${cleanName}`;
     const fullPath = path.join(UPLOAD_DIR, savedName);
-
-    const raw = String(base64_data).includes(",")
-      ? String(base64_data).split(",")[1]
-      : String(base64_data);
+    const raw = String(base64_data).includes(",") ? String(base64_data).split(",")[1] : String(base64_data);
     const buf = Buffer.from(raw, "base64");
-    if (!buf.length || buf.length > 15 * 1024 * 1024) {
-      return res.status(400).json({ error: "Invalid or oversized file (max 15MB)" });
-    }
-
+    if (!buf.length || buf.length > 15 * 1024 * 1024) return res.status(400).json({ error: "Invalid or oversized file" });
     fs.writeFileSync(fullPath, buf);
     const q = await pool.query(
       `INSERT INTO public.nc_attachments (entity_type, entity_id, file_name, mime_type, file_size, storage_path, uploaded_by)
        VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-      [
-        entity_type,
-        String(entity_id),
-        cleanName,
-        mime_type || "application/octet-stream",
-        buf.length,
-        savedName,
-        req.user.id,
-      ]
+      [entity_type, String(entity_id), cleanName, mime_type || "application/octet-stream", buf.length, savedName, req.user.id]
     );
     res.status(201).json(q.rows[0]);
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
 });
-
 app.get("/api/files", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_attachments ORDER BY id DESC LIMIT 100`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_attachments ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.get("/api/files/:id/raw", requireAuth, async (req, res) => {
-  const q = await pool.query(`SELECT * FROM public.nc_attachments WHERE id = $1 LIMIT 1`, [
-    req.params.id,
-  ]);
+  const q = await pool.query(`SELECT * FROM public.nc_attachments WHERE id = $1 LIMIT 1`, [req.params.id]);
   const file = q.rows[0];
   if (!file) return res.status(404).end();
   const fullPath = path.join(UPLOAD_DIR, path.basename(file.storage_path));
@@ -569,12 +481,9 @@ app.get("/api/files/:id/raw", requireAuth, async (req, res) => {
 
 // ================= RADIO =================
 app.get("/api/radio", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_radio_messages ORDER BY id DESC LIMIT 40`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_radio_messages ORDER BY id DESC LIMIT 40`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
-
 app.post("/api/radio", requireAuth, async (req, res) => {
   try {
     const q = await pool.query(
@@ -590,31 +499,22 @@ app.post("/api/radio", requireAuth, async (req, res) => {
 
 // ================= GLOBAL EMERGENCY ALERT (SSE + SERVER TIMER) =================
 const alertClients = new Set();
-
 function broadcastAlert(payload) {
   const data = `data: ${JSON.stringify(payload)}\n\n`;
   for (const client of alertClients) client.write(data);
 }
-
 app.get("/api/emergency/stream", requireAuth, async (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
   alertClients.add(res);
-
   const active = await pool
-    .query(
-      `SELECT * FROM public.nc_emergency_alerts
-       WHERE stopped_at IS NULL AND expires_at > NOW()
-       ORDER BY id DESC LIMIT 1`
-    )
+    .query(`SELECT * FROM public.nc_emergency_alerts WHERE stopped_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1`)
     .catch(() => ({ rows: [] }));
-
   res.write(`data: ${JSON.stringify({ active: active.rows[0] || null })}\n\n`);
   req.on("close", () => alertClients.delete(res));
 });
-
 app.post("/api/emergency/trigger", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
   try {
     const msg = String(req.body?.message || "ALL UNITS RESPOND IMMEDIATELY — CODE RED").trim();
@@ -629,14 +529,9 @@ app.post("/api/emergency/trigger", requireAuth, requireRole("DEPARTMENT_HEAD"), 
     res.status(500).json({ error: err.message });
   }
 });
-
 app.post("/api/emergency/stop", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
   try {
-    await pool.query(
-      `UPDATE public.nc_emergency_alerts SET stopped_at = NOW(), stopped_by = $1
-       WHERE stopped_at IS NULL AND expires_at > NOW()`,
-      [req.user.id]
-    );
+    await pool.query(`UPDATE public.nc_emergency_alerts SET stopped_at = NOW(), stopped_by = $1 WHERE stopped_at IS NULL AND expires_at > NOW()`, [req.user.id]);
     broadcastAlert({ active: null });
     res.json({ ok: true });
   } catch (err) {
@@ -646,65 +541,20 @@ app.post("/api/emergency/stop", requireAuth, requireRole("DEPARTMENT_HEAD"), asy
 
 // ================= LOGS =================
 app.get("/api/security/login-history", requireAuth, async (_req, res) => {
-  const q = await pool
-    .query(`SELECT * FROM public.nc_login_history ORDER BY created_at DESC LIMIT 50`)
-    .catch(() => ({ rows: [] }));
+  const q = await pool.query(`SELECT * FROM public.nc_login_history ORDER BY created_at DESC LIMIT 50`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
 });
 
-// ================= FALLBACK CSS =================
-const FALLBACK_CSS = `
-:root{--bg:#050608;--panel:#0c0f15;--card:#10141d;--line:rgba(239,68,68,.38);--red:#ef4444;--gold:#facc15;--text:#f8fafc;--muted:#94a3b8}
-*{box-sizing:border-box}
-html,body{margin:0;min-height:100vh;background:#050608 !important;color:#f8fafc !important;font-family:Inter,system-ui,sans-serif}
-body{display:flex}
-.sidebar{width:265px;background:#080a0f;border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:8px;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0}
-.sidebar.collapsed{width:74px}.sidebar.collapsed span,.sidebar.collapsed .me-info{display:none}
-.brand{color:var(--gold);font-weight:900;letter-spacing:.08em;padding:11px;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:13px}
-nav{display:flex;flex-direction:column;gap:4px}
-.nav-item{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;color:var(--muted);background:transparent;border:1px solid transparent;cursor:pointer;text-align:left;font-size:13px;font-weight:600}
-.nav-item.active,.nav-item:hover{background:rgba(239,68,68,.16);color:#fff;border-color:var(--line)}
-.side-foot{margin-top:auto;display:flex;flex-direction:column;gap:7px;border-top:1px solid #1b2230;padding-top:12px}
-.me-info{font-size:12px;color:var(--muted);line-height:1.45}
-.main{flex:1;min-width:0;display:flex;flex-direction:column;background:#050608}
-.topbar{display:flex;gap:10px;align-items:center;padding:12px 18px;background:#080a0f;border-bottom:1px solid #1c2230;position:sticky;top:0;z-index:10}
-.search{flex:1;max-width:460px;background:#0f131d;border:1px solid #263044;color:#fff;padding:9px 12px;border-radius:7px}
-.content{padding:18px}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px}
-.agent-card,.panel{background:#10141d;border:1px solid #1f2738;border-radius:10px;padding:15px}
-.agent-card{cursor:pointer}.agent-card:hover{border-color:#ef4444}
-.row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-.pill{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px}
-.on{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.4)}
-.off{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.4)}
-.btn-red,.panic-btn{background:#b91c1c;border:1px solid #ef4444;color:#fff;font-weight:700;padding:8px 13px;border-radius:7px;cursor:pointer}
-.btn-ghost{background:#151b27;border:1px solid #2a354b;color:#e2e8f0;padding:8px 12px;border-radius:7px;cursor:pointer}
-.form-grid{display:grid;gap:8px;margin-bottom:14px}
-input,textarea,select{background:#0b0e15;border:1px solid #263147;color:#fff;padding:9px 11px;border-radius:7px;width:100%}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:9px;border-bottom:1px solid #1d2535;text-align:left}
-.modal{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;place-items:center;z-index:40;padding:16px}
-.modal.open{display:grid}
-.badge-card{width:min(440px,95vw);background:#0c0f16;border:1.5px solid #ef4444;border-radius:14px;padding:22px}
-.alert-overlay{position:fixed;inset:0;background:rgba(127,29,29,.97);z-index:99;display:none;place-items:center;text-align:center;padding:24px;color:#fff}
-.alert-overlay.active{display:grid}
-.alert-h1{font-size:34px;margin:0;color:#fff}.alert-p{font-size:18px;color:#fee2e2}.alert-timer{font-size:48px;font-weight:900;margin:12px 0;color:#fde047}
-.radio-wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
-.handset{width:280px;margin:80px auto 0;background:linear-gradient(#1f2530,#11151d);border:2px solid #374151;border-radius:24px;padding:16px 16px 22px;position:relative}
-.antenna{width:16px;height:86px;background:#0b0d12;border:1px solid #384152;border-radius:8px 8px 0 0;margin:-100px auto 10px 22px}
-.r-screen{background:#0b2217;border:2px solid #1e4d36;border-radius:10px;padding:12px;color:#4ade80;font-family:ui-monospace,monospace;text-align:center;margin-bottom:12px}
-.ptt{width:100%;height:58px;border:0;border-radius:12px;background:#dc2626;color:#fff;font-weight:900;cursor:pointer}
-@media(max-width:860px){.radio-wrap{grid-template-columns:1fr}body{flex-direction:column}.sidebar{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}}
-`;
-
+// ================= CSS ROUTE =================
 app.get("/styles.css", (_req, res) => {
   const cssPath = path.join(PUBLIC_DIR, "styles.css");
   res.type("text/css");
   res.setHeader("Cache-Control", "no-store");
   if (fs.existsSync(cssPath)) return res.sendFile(cssPath);
-  return res.send(FALLBACK_CSS);
+  return res.status(404).send("/* styles.css missing */");
 });
 
-// ================= PAGES =================
+// ================= LOGIN PAGE =================
 app.get("/", (_req, res) => {
   res.type("html").send(`<!doctype html>
 <html lang="en">
@@ -750,16 +600,10 @@ app.get("/", (_req, res) => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({
-          username: document.getElementById("username").value.trim(),
-          password: document.getElementById("password").value,
-        }),
+        body: JSON.stringify({ username: username.value.trim(), password: password.value }),
       });
       const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        msg.textContent = d.error || "Login failed";
-        return;
-      }
+      if (!res.ok) { msg.textContent = d.error || "Login failed"; return; }
       location.href = "/overview";
     };
   </script>
@@ -772,125 +616,9 @@ app.get("/overview", async (req, res) => {
     const user = await getSessionUser(req);
     if (!user) return res.redirect("/");
     const htmlPath = path.join(PUBLIC_DIR, "overview.html");
-    res.type("html");
+    if (!fs.existsSync(htmlPath)) return res.status(500).send("Missing public/overview.html");
     res.setHeader("Cache-Control", "no-store");
-    if (fs.existsSync(htmlPath)) return res.sendFile(htmlPath);
-
-    return res.send(`<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>FBI COMMAND — NATIONAL CONTROL SYSTEM</title>
-  <style>${FALLBACK_CSS}</style>
-</head>
-<body>
-  <aside id="sidebar" class="sidebar">
-    <div class="brand">FBI COMMAND</div>
-    <nav id="nav">
-      <button class="nav-item active" data-sec="directory">👮 <span>Federal Directory</span></button>
-      <button class="nav-item" data-sec="investigation">🔎 <span>Investigation Division</span></button>
-      <button class="nav-item" data-sec="reports">📑 <span>Reports Center</span></button>
-      <button class="nav-item" data-sec="tasks">📋 <span>Task Assignment</span></button>
-      <button class="nav-item" data-sec="equipment">📦 <span>Equipment & Inventory</span></button>
-      <button class="nav-item" data-sec="records">🗄️ <span>Records Center</span></button>
-      <button class="nav-item" data-sec="comms">📡 <span>Communications & Radio</span></button>
-      <button class="nav-item" data-sec="field">🚔 <span>Field Operations</span></button>
-      <button class="nav-item" data-sec="files">📎 <span>Document & File Center</span></button>
-      <button class="nav-item" data-sec="security">⚙️ <span>System & Security</span></button>
-    </nav>
-    <div class="side-foot">
-      <div id="meInfo" class="me-info"></div>
-      <button id="dutyBtn" class="btn-ghost" type="button">Toggle Duty</button>
-      <button id="logoutBtn" class="btn-red" type="button">Sign Out</button>
-    </div>
-  </aside>
-  <div class="main">
-    <header class="topbar">
-      <button id="toggleSide" class="btn-ghost" type="button">☰</button>
-      <input id="globalSearch" class="search" placeholder="Global search: badges, agents..." />
-      <button id="triggerAlert" class="panic-btn" type="button">🚨 GLOBAL EMERGENCY</button>
-    </header>
-    <main id="view" class="content"></main>
-  </div>
-  <div id="badgeModal" class="modal" onclick="if(event.target===this)this.classList.remove('open')">
-    <div id="badgeCard" class="badge-card"></div>
-  </div>
-  <div id="alertOverlay" class="alert-overlay">
-    <div>
-      <h1 class="alert-h1">🚨 GLOBAL EMERGENCY ALERT</h1>
-      <p id="alertMsg" class="alert-p"></p>
-      <div id="alertTimer" class="alert-timer">10:00</div>
-      <div id="alertActor"></div>
-      <button id="stopAlertBtn" class="panic-btn" style="margin-top:18px;background:#000" type="button">STOP ALERT</button>
-    </div>
-  </div>
-  <script>
-    let ME = null, alertInterval = null;
-    const api = async (u, o = {}) => {
-      const r = await fetch(u, { credentials:"include", headers:{"Content-Type":"application/json"}, ...o });
-      const d = await r.json().catch(()=>({}));
-      if (!r.ok) throw new Error(d.error || "Error");
-      return d;
-    };
-    const openBadge = (a) => {
-      badgeCard.innerHTML = '<div class="row"><strong style="color:var(--gold)">FEDERAL CREDENTIAL</strong><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span></div>'
-        + '<h2 style="margin:12px 0 4px">'+(a.full_name||a.username)+'</h2>'
-        + '<div style="display:grid;gap:8px;background:#121722;padding:14px;border-radius:10px;margin-top:10px">'
-        + '<div>🕵🏽 <strong>Badge:</strong> '+a.badge_number+'</div>'
-        + '<div>📟 <strong>Agent ID:</strong> '+a.agent_code+'</div>'
-        + '<div>🎖️ <strong>Rank:</strong> '+a.role+'</div></div>'
-        + '<button class="btn-red" style="width:100%;margin-top:14px" onclick="badgeModal.classList.remove(\\'open\\')">Close</button>';
-      badgeModal.classList.add("open");
-    };
-    const renderDirectory = async (q="") => {
-      const {rows=[]} = await api("/api/directory");
-      const list = rows.filter(a => JSON.stringify(a).toLowerCase().includes(q.toLowerCase()));
-      view.innerHTML = '<div class="grid">'+list.map((a,i)=>'<div class="agent-card" data-i="'+i+'"><div class="row"><strong>'+(a.full_name||a.username)+'</strong><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span></div><div style="color:var(--muted);font-size:12px;margin-top:5px">🎖️ '+a.role+' • '+a.division+'</div><div style="font-size:12px;margin-top:8px">🕵🏽 '+a.badge_number+' | 📟 '+a.agent_code+'</div></div>').join("")+'</div>';
-      document.querySelectorAll(".agent-card").forEach(el=>el.onclick=()=>openBadge(list[el.dataset.i]));
-    };
-    const renderComms = async () => {
-      const {rows=[]} = await api("/api/radio");
-      view.innerHTML = '<div class="radio-wrap"><div class="handset"><div class="antenna"></div><div class="r-screen"><div style="font-size:12px;font-weight:800">راديو مكتب التحقيقات العامه</div><div style="font-size:24px;font-weight:900;margin:6px 0">154.920</div><div style="font-size:11px">CH-1 OPS</div></div><button class="ptt" type="button">PUSH TO TALK</button></div><div class="panel"><h3>📡 Tactical Radio</h3><form id="rf" class="row" style="margin-bottom:10px"><input name="m" placeholder="Transmit..." required style="flex:1"/><button class="btn-red">Send</button></form>'+rows.map(x=>'<div style="padding:8px;border-bottom:1px solid #1d2535"><strong>'+x.sender_username+'</strong>: '+x.message+'</div>').join("")+'</div></div>';
-      rf.onsubmit = async e => { e.preventDefault(); await api("/api/radio",{method:"POST",body:JSON.stringify({channel:"CH-1 OPS",message:rf.m.value})}); renderComms(); };
-    };
-    const openSec = async (sec) => {
-      if (sec==="directory") return renderDirectory(globalSearch.value);
-      if (sec==="comms") return renderComms();
-      if (sec==="security") {
-        const {rows=[]} = await api("/api/security/login-history");
-        view.innerHTML = '<div class="panel"><h3>🔐 Login History</h3><table><thead><tr><th>User</th><th>Result</th><th>IP</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+l.username+'</td><td>'+(l.success?'SUCCESS':'FAILED')+'</td><td>'+(l.ip_address||'-')+'</td></tr>').join("")+'</tbody></table></div>';
-        return;
-      }
-      view.innerHTML = '<div class="panel"><h3>'+sec.toUpperCase()+'</h3><p style="color:var(--muted)">Module active and protected by server RBAC.</p></div>';
-    };
-    (async()=>{
-      ME = (await api("/api/auth/me")).user;
-      meInfo.innerHTML = '<strong>'+ME.username+'</strong> ('+ME.role+')<br/>'+ME.badge_number+' • '+ME.agent_code;
-      dutyBtn.onclick = async()=>{ const n = ME.duty_status==='ON_DUTY'?'OFF_DUTY':'ON_DUTY'; await api("/api/directory/duty",{method:"PATCH",body:JSON.stringify({duty_status:n})}); ME.duty_status=n; openSec("directory"); };
-      logoutBtn.onclick = async()=>{ await api("/api/auth/logout",{method:"POST"}); location.href="/"; };
-      toggleSide.onclick = ()=>sidebar.classList.toggle("collapsed");
-      globalSearch.oninput = e=>renderDirectory(e.target.value);
-      triggerAlert.onclick = async()=>{ const m = prompt("Alert message:","CODE RED"); if(m) await api("/api/emergency/trigger",{method:"POST",body:JSON.stringify({message:m})}).catch(e=>alert(e.message)); };
-      stopAlertBtn.onclick = async()=>api("/api/emergency/stop",{method:"POST"}).catch(e=>alert(e.message));
-      document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>{ document.querySelectorAll(".nav-item").forEach(x=>x.classList.remove("active")); b.classList.add("active"); openSec(b.dataset.sec); });
-      const es = new EventSource("/api/emergency/stream");
-      es.onmessage = ev => {
-        const {active} = JSON.parse(ev.data);
-        clearInterval(alertInterval);
-        if(!active){ alertOverlay.classList.remove("active"); return; }
-        alertOverlay.classList.add("active");
-        alertMsg.textContent = active.message;
-        alertActor.textContent = "By: "+active.triggered_by_name;
-        const end = new Date(active.expires_at).getTime();
-        const tick = ()=>{ const s = Math.max(0,Math.floor((end-Date.now())/1000)); alertTimer.textContent = String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"); if(s<=0){clearInterval(alertInterval);alertOverlay.classList.remove("active");} };
-        tick(); alertInterval = setInterval(tick,1000);
-      };
-      openSec("directory");
-    })();
-  </script>
-</body>
-</html>`);
+    return res.sendFile(htmlPath);
   } catch (err) {
     console.error("GET /overview failed:", err);
     return res.status(500).send("Internal server error");
