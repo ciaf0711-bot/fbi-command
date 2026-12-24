@@ -7,10 +7,19 @@ const { Pool } = require("pg");
 const app = express();
 app.use(express.json({ limit: "20mb" }));
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, "public")));
 
+const PUBLIC_DIR = path.join(__dirname, "public");
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, "uploads");
+fs.mkdirSync(PUBLIC_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+
+app.use(
+  express.static(PUBLIC_DIR, {
+    etag: false,
+    maxAge: 0,
+    setHeaders: (res) => res.setHeader("Cache-Control", "no-store"),
+  })
+);
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
@@ -75,7 +84,7 @@ async function initDB() {
       username TEXT UNIQUE NOT NULL,
       full_name TEXT NOT NULL DEFAULT 'Agent',
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'AGENT',
+      role TEXT NOT NULL DEFAULT 'SPECIAL_AGENT',
       verified BOOLEAN NOT NULL DEFAULT TRUE,
       status TEXT NOT NULL DEFAULT 'ACTIVE',
       badge_number TEXT,
@@ -103,6 +112,19 @@ async function initDB() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+
+  try {
+    await pool.query(`
+      ALTER TABLE public.nc_users
+        ADD COLUMN IF NOT EXISTS badge_number TEXT,
+        ADD COLUMN IF NOT EXISTS agent_code TEXT,
+        ADD COLUMN IF NOT EXISTS division TEXT DEFAULT 'General Command',
+        ADD COLUMN IF NOT EXISTS duty_status TEXT DEFAULT 'OFF_DUTY',
+        ADD COLUMN IF NOT EXISTS avatar_url TEXT;
+    `);
+  } catch (e) {
+    console.error("nc_users alter skipped:", e.message);
+  }
 
   const existing = await pool.query(
     `SELECT id, password_hash, status FROM public.nc_users WHERE LOWER(username) = $1 LIMIT 1`,
@@ -165,10 +187,15 @@ async function getSessionUser(req) {
 }
 
 async function requireAuth(req, res, next) {
-  const user = await getSessionUser(req);
-  if (!user) return res.status(401).json({ error: "Unauthenticated" });
-  req.user = user;
-  next();
+  try {
+    const user = await getSessionUser(req);
+    if (!user) return res.status(401).json({ error: "Unauthenticated" });
+    req.user = user;
+    next();
+  } catch (err) {
+    console.error("Auth middleware error:", err);
+    return res.status(500).json({ error: "Authentication check failed" });
+  }
 }
 
 function requireRole(minRole) {
@@ -240,38 +267,53 @@ app.post("/api/auth/login", async (req, res) => {
 });
 
 app.post("/api/auth/logout", async (req, res) => {
-  const token = parseCookies(req).nc_session;
-  if (token) {
-    await pool.query(`DELETE FROM public.nc_sessions WHERE token_hash = $1`, [
-      hashSessionToken(token),
-    ]);
+  try {
+    const token = parseCookies(req).nc_session;
+    if (token) {
+      await pool.query(`DELETE FROM public.nc_sessions WHERE token_hash = $1`, [
+        hashSessionToken(token),
+      ]);
+    }
+    res.clearCookie("nc_session", { path: "/" });
+    res.json({ ok: true });
+  } catch (err) {
+    console.error("Logout error:", err);
+    res.status(500).json({ error: "Logout failed" });
   }
-  res.clearCookie("nc_session", { path: "/" });
-  res.json({ ok: true });
 });
 
 app.get("/api/auth/me", requireAuth, (req, res) => res.json({ ok: true, user: req.user }));
 
 // ================= DIRECTORY & BADGE =================
 app.get("/api/directory", requireAuth, async (_req, res) => {
-  const q = await pool.query(
-    `SELECT id, username, full_name, role, status,
-            COALESCE(badge_number, 'FBI-' || LPAD(id::text, 4, '0')) AS badge_number,
-            COALESCE(agent_code, 'AGT-' || LPAD(id::text, 2, '0')) AS agent_code,
-            COALESCE(division, 'General Command') AS division,
-            COALESCE(duty_status, 'OFF_DUTY') AS duty_status
-     FROM public.nc_users ORDER BY id ASC`
-  );
-  res.json({ rows: q.rows });
+  try {
+    const q = await pool.query(
+      `SELECT id, username, full_name, role, status,
+              COALESCE(badge_number, 'FBI-' || LPAD(id::text, 4, '0')) AS badge_number,
+              COALESCE(agent_code, 'AGT-' || LPAD(id::text, 2, '0')) AS agent_code,
+              COALESCE(division, 'General Command') AS division,
+              COALESCE(duty_status, 'OFF_DUTY') AS duty_status
+       FROM public.nc_users ORDER BY id ASC`
+    );
+    res.json({ rows: q.rows });
+  } catch (err) {
+    console.error("Directory error:", err);
+    res.status(500).json({ error: "Failed to load directory" });
+  }
 });
 
 app.patch("/api/directory/duty", requireAuth, async (req, res) => {
-  const nextStatus = req.body?.duty_status === "ON_DUTY" ? "ON_DUTY" : "OFF_DUTY";
-  await pool.query(`UPDATE public.nc_users SET duty_status = $1 WHERE id = $2`, [
-    nextStatus,
-    req.user.id,
-  ]);
-  res.json({ ok: true, duty_status: nextStatus });
+  try {
+    const nextStatus = req.body?.duty_status === "ON_DUTY" ? "ON_DUTY" : "OFF_DUTY";
+    await pool.query(`UPDATE public.nc_users SET duty_status = $1 WHERE id = $2`, [
+      nextStatus,
+      req.user.id,
+    ]);
+    res.json({ ok: true, duty_status: nextStatus });
+  } catch (err) {
+    console.error("Duty update error:", err);
+    res.status(500).json({ error: "Failed to update duty status" });
+  }
 });
 
 // ================= CASES =================
@@ -283,21 +325,25 @@ app.get("/api/cases", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/cases", requireAuth, async (req, res) => {
-  const caseNumber = "CASE-" + Date.now().toString().slice(-6);
-  const q = await pool.query(
-    `INSERT INTO public.nc_cases (case_number, title, investigator_id, division, details, related_persons, notes, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'OPEN') RETURNING *`,
-    [
-      caseNumber,
-      req.body.title,
-      req.user.id,
-      req.body.division || req.user.division,
-      req.body.details || "",
-      req.body.related_persons || "",
-      req.body.notes || "",
-    ]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const caseNumber = "CASE-" + Date.now().toString().slice(-6);
+    const q = await pool.query(
+      `INSERT INTO public.nc_cases (case_number, title, investigator_id, division, details, related_persons, notes, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'OPEN') RETURNING *`,
+      [
+        caseNumber,
+        req.body.title,
+        req.user.id,
+        req.body.division || req.user.division,
+        req.body.details || "",
+        req.body.related_persons || "",
+        req.body.notes || "",
+      ]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ================= REPORTS =================
@@ -309,22 +355,26 @@ app.get("/api/reports", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/reports", requireAuth, async (req, res) => {
-  const num = "RPT-" + Date.now().toString().slice(-6);
-  const q = await pool.query(
-    `INSERT INTO public.nc_reports (report_number, title, author_id, division, report_type, details, related_persons, notes, status)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING REVIEW') RETURNING *`,
-    [
-      num,
-      req.body.title,
-      req.user.id,
-      req.body.division || req.user.division,
-      req.body.report_type || "Incident Report",
-      req.body.details || "",
-      req.body.related_persons || "",
-      req.body.notes || "",
-    ]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const num = "RPT-" + Date.now().toString().slice(-6);
+    const q = await pool.query(
+      `INSERT INTO public.nc_reports (report_number, title, author_id, division, report_type, details, related_persons, notes, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'PENDING REVIEW') RETURNING *`,
+      [
+        num,
+        req.body.title,
+        req.user.id,
+        req.body.division || req.user.division,
+        req.body.report_type || "Incident Report",
+        req.body.details || "",
+        req.body.related_persons || "",
+        req.body.notes || "",
+      ]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.patch("/api/reports/:id/status", requireAuth, requireRole("SUPERVISOR"), async (req, res) => {
@@ -346,19 +396,23 @@ app.get("/api/tasks", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/tasks", requireAuth, async (req, res) => {
-  const q = await pool.query(
-    `INSERT INTO public.nc_tasks (title, description, assigned_to, assigned_by, division, priority, status)
-     VALUES ($1,$2,$3,$4,$5,$6,'ASSIGNED') RETURNING *`,
-    [
-      req.body.title,
-      req.body.description || "",
-      req.body.assigned_to || null,
-      req.user.id,
-      req.body.division || req.user.division,
-      req.body.priority || "MEDIUM",
-    ]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const q = await pool.query(
+      `INSERT INTO public.nc_tasks (title, description, assigned_to, assigned_by, division, priority, status)
+       VALUES ($1,$2,$3,$4,$5,$6,'ASSIGNED') RETURNING *`,
+      [
+        req.body.title,
+        req.body.description || "",
+        req.body.assigned_to || null,
+        req.user.id,
+        req.body.division || req.user.division,
+        req.body.priority || "MEDIUM",
+      ]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.patch("/api/tasks/:id/status", requireAuth, async (req, res) => {
@@ -380,13 +434,17 @@ app.get("/api/records", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/records", requireAuth, async (req, res) => {
-  const code = "REC-" + Date.now().toString().slice(-6);
-  const q = await pool.query(
-    `INSERT INTO public.nc_records (record_code, category, subject_name, summary, status, created_by)
-     VALUES ($1,$2,$3,$4,'ACTIVE',$5) RETURNING *`,
-    [code, req.body.category || "PERSON", req.body.subject_name, req.body.summary || "", req.user.id]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const code = "REC-" + Date.now().toString().slice(-6);
+    const q = await pool.query(
+      `INSERT INTO public.nc_records (record_code, category, subject_name, summary, status, created_by)
+       VALUES ($1,$2,$3,$4,'ACTIVE',$5) RETURNING *`,
+      [code, req.body.category || "PERSON", req.body.subject_name, req.body.summary || "", req.user.id]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ================= FIELD OPS =================
@@ -398,13 +456,17 @@ app.get("/api/field-ops", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/field-ops", requireAuth, async (req, res) => {
-  const code = "OP-" + Date.now().toString().slice(-5);
-  const q = await pool.query(
-    `INSERT INTO public.nc_field_ops (op_code, sector, lead_agent, objective, status)
-     VALUES ($1,$2,$3,$4,'ACTIVE') RETURNING *`,
-    [code, req.body.sector || "Sector A", req.user.username, req.body.objective || ""]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const code = "OP-" + Date.now().toString().slice(-5);
+    const q = await pool.query(
+      `INSERT INTO public.nc_field_ops (op_code, sector, lead_agent, objective, status)
+       VALUES ($1,$2,$3,$4,'ACTIVE') RETURNING *`,
+      [code, req.body.sector || "Sector A", req.user.username, req.body.objective || ""]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ================= EQUIPMENT (OWNER EXCLUSIVE WRITE) =================
@@ -416,20 +478,24 @@ app.get("/api/equipment", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/equipment", requireAuth, requireOwner, async (req, res) => {
-  const assetCode = "EQ-" + Date.now().toString().slice(-5);
-  const q = await pool.query(
-    `INSERT INTO public.nc_equipment (asset_code, name, description, category, image_url, division, status)
-     VALUES ($1,$2,$3,$4,$5,$6,'AVAILABLE') RETURNING *`,
-    [
-      assetCode,
-      req.body.name,
-      req.body.description || "",
-      req.body.category || "Tactical",
-      req.body.image_url || "",
-      req.body.division || "General Command",
-    ]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const assetCode = "EQ-" + Date.now().toString().slice(-5);
+    const q = await pool.query(
+      `INSERT INTO public.nc_equipment (asset_code, name, description, category, image_url, division, status)
+       VALUES ($1,$2,$3,$4,$5,$6,'AVAILABLE') RETURNING *`,
+      [
+        assetCode,
+        req.body.name,
+        req.body.description || "",
+        req.body.category || "Tactical",
+        req.body.image_url || "",
+        req.body.division || "General Command",
+      ]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.delete("/api/equipment/:id", requireAuth, requireOwner, async (req, res) => {
@@ -511,12 +577,16 @@ app.get("/api/radio", requireAuth, async (_req, res) => {
 });
 
 app.post("/api/radio", requireAuth, async (req, res) => {
-  const q = await pool.query(
-    `INSERT INTO public.nc_radio_messages (channel, sender_username, message)
-     VALUES ($1,$2,$3) RETURNING *`,
-    [req.body.channel || "CH-1 OPS", req.user.username, String(req.body.message || "").slice(0, 300)]
-  );
-  res.status(201).json(q.rows[0]);
+  try {
+    const q = await pool.query(
+      `INSERT INTO public.nc_radio_messages (channel, sender_username, message)
+       VALUES ($1,$2,$3) RETURNING *`,
+      [req.body.channel || "CH-1 OPS", req.user.username, String(req.body.message || "").slice(0, 300)]
+    );
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ================= GLOBAL EMERGENCY ALERT (SSE + SERVER TIMER) =================
@@ -536,7 +606,9 @@ app.get("/api/emergency/stream", requireAuth, async (req, res) => {
 
   const active = await pool
     .query(
-      `SELECT * FROM public.nc_emergency_alerts WHERE stopped_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1`
+      `SELECT * FROM public.nc_emergency_alerts
+       WHERE stopped_at IS NULL AND expires_at > NOW()
+       ORDER BY id DESC LIMIT 1`
     )
     .catch(() => ({ rows: [] }));
 
@@ -545,24 +617,32 @@ app.get("/api/emergency/stream", requireAuth, async (req, res) => {
 });
 
 app.post("/api/emergency/trigger", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
-  const msg = String(req.body?.message || "ALL UNITS RESPOND IMMEDIATELY — CODE RED").trim();
-  const q = await pool.query(
-    `INSERT INTO public.nc_emergency_alerts (triggered_by, triggered_by_name, message, expires_at)
-     VALUES ($1,$2,$3, NOW() + INTERVAL '10 minutes') RETURNING *`,
-    [req.user.id, req.user.full_name || req.user.username, msg]
-  );
-  broadcastAlert({ active: q.rows[0] });
-  res.status(201).json(q.rows[0]);
+  try {
+    const msg = String(req.body?.message || "ALL UNITS RESPOND IMMEDIATELY — CODE RED").trim();
+    const q = await pool.query(
+      `INSERT INTO public.nc_emergency_alerts (triggered_by, triggered_by_name, message, expires_at)
+       VALUES ($1,$2,$3, NOW() + INTERVAL '10 minutes') RETURNING *`,
+      [req.user.id, req.user.full_name || req.user.username, msg]
+    );
+    broadcastAlert({ active: q.rows[0] });
+    res.status(201).json(q.rows[0]);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 app.post("/api/emergency/stop", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
-  await pool.query(
-    `UPDATE public.nc_emergency_alerts SET stopped_at = NOW(), stopped_by = $1
-     WHERE stopped_at IS NULL AND expires_at > NOW()`,
-    [req.user.id]
-  );
-  broadcastAlert({ active: null });
-  res.json({ ok: true });
+  try {
+    await pool.query(
+      `UPDATE public.nc_emergency_alerts SET stopped_at = NOW(), stopped_by = $1
+       WHERE stopped_at IS NULL AND expires_at > NOW()`,
+      [req.user.id]
+    );
+    broadcastAlert({ active: null });
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ================= LOGS =================
@@ -637,9 +717,19 @@ app.get("/", (_req, res) => {
 });
 
 app.get("/overview", async (req, res) => {
-  const user = await getSessionUser(req);
-  if (!user) return res.redirect("/");
-  res.sendFile(path.join(__dirname, "public", "overview.html"));
+  try {
+    const user = await getSessionUser(req);
+    if (!user) return res.redirect("/");
+    const htmlPath = path.join(PUBLIC_DIR, "overview.html");
+    if (!fs.existsSync(htmlPath)) {
+      return res.status(500).send("Missing public/overview.html");
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.sendFile(htmlPath);
+  } catch (err) {
+    console.error("GET /overview failed:", err);
+    return res.status(500).send("Internal server error");
+  }
 });
 
 const PORT = process.env.PORT || 3000;
