@@ -199,6 +199,16 @@ async function initDB() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
 
+    CREATE TABLE IF NOT EXISTS public.nc_agency_links (
+      id SERIAL PRIMARY KEY,
+      sector TEXT NOT NULL,
+      priority TEXT NOT NULL DEFAULT 'HIGH',
+      sender_username TEXT NOT NULL,
+      message TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'DISPATCHED',
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE TABLE IF NOT EXISTS public.nc_emergency_alerts (
       id SERIAL PRIMARY KEY,
       triggered_by INTEGER REFERENCES public.nc_users(id),
@@ -290,7 +300,7 @@ async function requireAuth(req, res, next) {
     if (!user) return res.status(401).json({ error: "Unauthenticated" });
     req.user = user;
     next();
-  } catch (err) {
+  } catch {
     return res.status(500).json({ error: "Authentication check failed" });
   }
 }
@@ -378,7 +388,33 @@ app.patch("/api/directory/duty", requireAuth, async (req, res) => {
   res.json({ ok: true, duty_status: nextStatus });
 });
 
-// ================= CASES =================
+// ================= INTER-AGENCY SELF-LINK (التواصل الذاتي) =================
+const agencyClients = new Set();
+function broadcastAgency(payload) {
+  const data = `data: ${JSON.stringify(payload)}\n\n`;
+  for (const c of agencyClients) c.write(data);
+}
+
+app.get("/api/agency-links", requireAuth, async (_req, res) => {
+  const q = await pool.query(`SELECT * FROM public.nc_agency_links ORDER BY id DESC LIMIT 60`).catch(() => ({ rows: [] }));
+  res.json({ rows: q.rows });
+});
+
+app.post("/api/agency-links", requireAuth, async (req, res) => {
+  const sector = String(req.body?.sector || "العدل / DOJ").slice(0, 80);
+  const priority = String(req.body?.priority || "HIGH").slice(0, 20);
+  const message = String(req.body?.message || "").trim().slice(0, 400);
+  if (!message) return res.status(400).json({ error: "Message required" });
+  const q = await pool.query(
+    `INSERT INTO public.nc_agency_links (sector, priority, sender_username, message, status)
+     VALUES ($1,$2,$3,$4,'DISPATCHED') RETURNING *`,
+    [sector, priority, req.user.username, message]
+  );
+  broadcastAgency({ item: q.rows[0] });
+  res.status(201).json(q.rows[0]);
+});
+
+// ================= CASES / REPORTS / TASKS / RECORDS / FIELD OPS / EQUIPMENT / FILES / RADIO =================
 app.get("/api/cases", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_cases ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -393,7 +429,6 @@ app.post("/api/cases", requireAuth, async (req, res) => {
   res.status(201).json(q.rows[0]);
 });
 
-// ================= REPORTS =================
 app.get("/api/reports", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_reports ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -414,7 +449,6 @@ app.patch("/api/reports/:id/status", requireAuth, requireRole("SUPERVISOR"), asy
   res.json(q.rows[0] || {});
 });
 
-// ================= TASKS =================
 app.get("/api/tasks", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_tasks ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -427,14 +461,7 @@ app.post("/api/tasks", requireAuth, async (req, res) => {
   );
   res.status(201).json(q.rows[0]);
 });
-app.patch("/api/tasks/:id/status", requireAuth, async (req, res) => {
-  const allowed = ["NEW", "ASSIGNED", "IN PROGRESS", "COMPLETED", "CANCELLED"];
-  if (!allowed.includes(req.body?.status)) return res.status(400).json({ error: "Invalid status" });
-  const q = await pool.query(`UPDATE public.nc_tasks SET status = $1 WHERE id = $2 RETURNING *`, [req.body.status, req.params.id]);
-  res.json(q.rows[0] || {});
-});
 
-// ================= RECORDS =================
 app.get("/api/records", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_records ORDER BY id DESC LIMIT 100`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -449,7 +476,6 @@ app.post("/api/records", requireAuth, async (req, res) => {
   res.status(201).json(q.rows[0]);
 });
 
-// ================= FIELD OPS =================
 app.get("/api/field-ops", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_field_ops ORDER BY id DESC LIMIT 50`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -464,7 +490,6 @@ app.post("/api/field-ops", requireAuth, async (req, res) => {
   res.status(201).json(q.rows[0]);
 });
 
-// ================= EQUIPMENT (OWNER EXCLUSIVE) =================
 app.get("/api/equipment", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_equipment ORDER BY id DESC`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -478,12 +503,7 @@ app.post("/api/equipment", requireAuth, requireOwner, async (req, res) => {
   );
   res.status(201).json(q.rows[0]);
 });
-app.delete("/api/equipment/:id", requireAuth, requireOwner, async (req, res) => {
-  await pool.query(`DELETE FROM public.nc_equipment WHERE id = $1`, [req.params.id]);
-  res.json({ ok: true });
-});
 
-// ================= FILES =================
 app.post("/api/files/upload", requireAuth, async (req, res) => {
   const { file_name, mime_type, base64_data, entity_type = "GENERAL", entity_id = "" } = req.body || {};
   if (!file_name || !base64_data) return res.status(400).json({ error: "Missing file payload" });
@@ -516,7 +536,6 @@ app.get("/api/files/:id/raw", requireAuth, async (req, res) => {
   fs.createReadStream(fullPath).pipe(res);
 });
 
-// ================= RADIO =================
 app.get("/api/radio", requireAuth, async (_req, res) => {
   const q = await pool.query(`SELECT * FROM public.nc_radio_messages ORDER BY id DESC LIMIT 40`).catch(() => ({ rows: [] }));
   res.json({ rows: q.rows });
@@ -529,7 +548,7 @@ app.post("/api/radio", requireAuth, async (req, res) => {
   res.status(201).json(q.rows[0]);
 });
 
-// ================= EMERGENCY ALERT (SSE) =================
+// ================= GLOBAL EMERGENCY ALERT (SSE TO ALL CLIENTS) =================
 const alertClients = new Set();
 function broadcastAlert(payload) {
   const data = `data: ${JSON.stringify(payload)}\n\n`;
@@ -541,12 +560,24 @@ app.get("/api/emergency/stream", requireAuth, async (req, res) => {
   res.setHeader("Connection", "keep-alive");
   res.flushHeaders?.();
   alertClients.add(res);
+  agencyClients.add(res);
+
   const active = await pool
     .query(`SELECT * FROM public.nc_emergency_alerts WHERE stopped_at IS NULL AND expires_at > NOW() ORDER BY id DESC LIMIT 1`)
     .catch(() => ({ rows: [] }));
-  res.write(`data: ${JSON.stringify({ active: active.rows[0] || null })}\n\n`);
-  req.on("close", () => alertClients.delete(res));
+  res.write(`data: ${JSON.stringify({ type: "alert", active: active.rows[0] || null })}\n\n`);
+
+  const keepAlive = setInterval(() => {
+    try { res.write(`: ping\n\n`); } catch (_) {}
+  }, 25000);
+
+  req.on("close", () => {
+    clearInterval(keepAlive);
+    alertClients.delete(res);
+    agencyClients.delete(res);
+  });
 });
+
 app.post("/api/emergency/trigger", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
   const msg = String(req.body?.message || "ALL UNITS RESPOND IMMEDIATELY — CODE RED").trim();
   const q = await pool.query(
@@ -554,12 +585,13 @@ app.post("/api/emergency/trigger", requireAuth, requireRole("DEPARTMENT_HEAD"), 
      VALUES ($1,$2,$3, NOW() + INTERVAL '10 minutes') RETURNING *`,
     [req.user.id, req.user.full_name || req.user.username, msg]
   );
-  broadcastAlert({ active: q.rows[0] });
+  broadcastAlert({ type: "alert", active: q.rows[0] });
   res.status(201).json(q.rows[0]);
 });
+
 app.post("/api/emergency/stop", requireAuth, requireRole("DEPARTMENT_HEAD"), async (req, res) => {
   await pool.query(`UPDATE public.nc_emergency_alerts SET stopped_at = NOW(), stopped_by = $1 WHERE stopped_at IS NULL AND expires_at > NOW()`, [req.user.id]);
-  broadcastAlert({ active: null });
+  broadcastAlert({ type: "alert", active: null });
   res.json({ ok: true });
 });
 
@@ -570,117 +602,100 @@ app.get("/api/security/login-history", requireAuth, async (_req, res) => {
 
 // ================= LOGIN =================
 app.get("/", (_req, res) => {
-  res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>FBI COMMAND — HUD LOGIN</title>
+  res.type("html").send(`<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>FBI COMMAND — MDT LOGIN</title>
   <style>
-    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:Inter,system-ui,sans-serif;color:#f8fafc;background:radial-gradient(circle at 50% 25%,rgba(239,68,68,.18),transparent 55%),#050608}
-    .box{width:min(440px,92vw);padding:34px;border-radius:16px;background:rgba(13,17,26,.92);border:1px solid rgba(239,68,68,.55);box-shadow:0 28px 90px rgba(0,0,0,.8)}
-    .tag{color:#facc15;font-size:11px;font-weight:900;letter-spacing:.22em}h1{margin:6px 0 4px;font-size:24px;letter-spacing:.06em}
-    p{margin:0 0 24px;color:#94a3b8;font-size:13px}input{width:100%;height:46px;margin-bottom:14px;padding:0 14px;border-radius:9px;border:1px solid #263147;background:#07090e;color:#fff;font-size:14px;outline:none}
-    input:focus{border-color:#ef4444;box-shadow:0 0 0 3px rgba(239,68,68,.2)}button{width:100%;height:46px;border:0;border-radius:9px;background:linear-gradient(90deg,#991b1b,#ef4444);color:#fff;font-weight:900;letter-spacing:.08em;cursor:pointer}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:Inter,system-ui,sans-serif;color:#f8fafc;background:radial-gradient(circle at 50% 20%,rgba(59,130,246,.22),transparent 55%),#060911}
+    .box{width:min(440px,92vw);padding:34px;border-radius:16px;background:rgba(11,16,28,.95);border:1px solid rgba(59,130,246,.45);box-shadow:0 28px 90px rgba(0,0,0,.85)}
+    .tag{color:#facc15;font-size:11px;font-weight:900;letter-spacing:.2em}h1{margin:6px 0 4px;font-size:24px}p{margin:0 0 22px;color:#94a3b8;font-size:13px}
+    input{width:100%;height:46px;margin-bottom:13px;padding:0 14px;border-radius:9px;border:1px solid #24324d;background:#070b14;color:#fff;font-size:14px;outline:none}
+    input:focus{border-color:#3b82f6}button{width:100%;height:46px;border:0;border-radius:9px;background:linear-gradient(90deg,#1d4ed8,#dc2626);color:#fff;font-weight:900;cursor:pointer}
     #msg{margin-top:12px;color:#fca5a5;font-size:13px}
-  </style></head><body><div class="box"><div class="tag">FEDERAL BUREAU OF INVESTIGATION</div><h1>FBI COMMAND</h1><p>CYBER-FEDERAL HUD • SECURE ACCESS</p>
-  <form id="f"><input id="u" placeholder="Username" required/><input id="p" type="password" placeholder="Password" required/><button>AUTHENTICATE</button></form><div id="msg"></div></div>
+  </style></head><body><div class="box"><div class="tag">LAW ENFORCEMENT MDT</div><h1>FBI COMMAND</h1><p>NATIONAL CONTROL • SECURE ACCESS</p>
+  <form id="f"><input id="u" placeholder="Username" required/><input id="p" type="password" placeholder="Password" required/><button>SIGN IN</button></form><div id="msg"></div></div>
   <script>f.onsubmit=async e=>{e.preventDefault();msg.textContent="";const r=await fetch("/api/auth/login",{method:"POST",headers:{"Content-Type":"application/json"},credentials:"include",body:JSON.stringify({username:u.value.trim(),password:p.value})});const d=await r.json().catch(()=>({}));if(!r.ok){msg.textContent=d.error||"Access denied";return;}location.href="/overview";};</script></body></html>`);
 });
 
-// ================= HUD OVERVIEW =================
+// ================= MDT OVERVIEW =================
 app.get("/overview", async (req, res) => {
   try {
     const user = await getSessionUser(req);
     if (!user) return res.redirect("/");
     res.type("html");
     res.setHeader("Cache-Control", "no-store");
-    return res.send(`<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>FBI COMMAND — CYBER HUD</title>
+    return res.send(`<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>FBI COMMAND — MDT</title>
 <style>
-  :root{--bg:#040507;--side:#080b11;--card:#0d121c;--line:rgba(239,68,68,.35);--red:#ef4444;--gold:#facc15;--cyan:#38bdf8;--green:#22c55e;--muted:#94a3b8}
-  *{box-sizing:border-box}html,body{margin:0;min-height:100vh;background:radial-gradient(circle at 80% 0%,rgba(239,68,68,.11),transparent 42%),var(--bg);color:#f8fafc;font-family:Inter,system-ui,sans-serif;display:flex}
-  .sidebar{width:270px;background:var(--side);border-right:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0}
+  :root{--bg:#060911;--side:#090e1a;--card:#0e1628;--line:rgba(59,130,246,.28);--blue:#2563eb;--red:#dc2626;--gold:#facc15;--green:#22c55e;--muted:#94a3b8}
+  *{box-sizing:border-box}html,body{margin:0;min-height:100vh;background:radial-gradient(circle at 15% 0%,rgba(37,99,235,.16),transparent 45%),var(--bg);color:#f8fafc;font-family:Inter,system-ui,sans-serif;display:flex}
+  .sidebar{width:275px;background:var(--side);border-left:1px solid var(--line);padding:14px;display:flex;flex-direction:column;gap:5px;position:sticky;top:0;height:100vh;overflow-y:auto;flex-shrink:0}
   .sidebar.collapsed{width:76px}.sidebar.collapsed span,.sidebar.collapsed .me-info{display:none}
-  .brand{padding:13px;border-radius:10px;background:linear-gradient(135deg,rgba(153,27,27,.35),rgba(13,18,28,.95));border:1px solid rgba(250,204,21,.45);color:var(--gold);font-weight:900;letter-spacing:.12em;text-align:center;font-size:13px}
-  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;text-align:left;font-size:12.5px;font-weight:700}
-  .nav-item:hover,.nav-item.active{background:rgba(239,68,68,.18);color:#fff;border-color:var(--line)}
-  .side-foot{margin-top:auto;border-top:1px solid #1b2436;padding-top:12px;display:flex;flex-direction:column;gap:7px}.me-info{font-size:11.5px;color:var(--muted);line-height:1.5}
+  .brand{padding:12px;border-radius:10px;background:linear-gradient(135deg,rgba(37,99,235,.28),rgba(220,38,38,.22));border:1px solid rgba(250,204,21,.45);color:var(--gold);font-weight:900;text-align:center;font-size:13px;letter-spacing:.06em}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:9px;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer;text-align:right;font-size:12.5px;font-weight:700}
+  .nav-item:hover,.nav-item.active{background:rgba(37,99,235,.22);color:#fff;border-color:rgba(59,130,246,.55)}
+  .side-foot{margin-top:auto;border-top:1px solid #1b2842;padding-top:12px;display:flex;flex-direction:column;gap:7px}.me-info{font-size:11.5px;color:var(--muted);line-height:1.5}
   .main{flex:1;min-width:0;display:flex;flex-direction:column}
-  .telemetry{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 18px;background:#06080d;border-bottom:1px solid #172033;font-size:11px;color:var(--muted)}
-  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);margin-right:6px}
-  .topbar{display:flex;gap:10px;align-items:center;padding:12px 18px;background:rgba(8,11,17,.94);border-bottom:1px solid #1c263b;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
-  .search{flex:1;max-width:480px;background:#070a10;border:1px solid #25324a;color:#fff;padding:9px 12px;border-radius:8px}
+  .topbar{display:flex;gap:10px;align-items:center;padding:12px 18px;background:rgba(9,14,26,.95);border-bottom:1px solid #1b2842;position:sticky;top:0;z-index:10;backdrop-filter:blur(8px)}
+  .search{flex:1;max-width:460px;background:#070c17;border:1px solid #243554;color:#fff;padding:9px 12px;border-radius:8px}
   .content{padding:18px;display:grid;gap:14px}
-  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
-  .stat{background:var(--card);border:1px solid #1c263b;border-radius:12px;padding:13px}.stat b{display:block;font-size:22px;color:var(--gold);margin-top:4px}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:12px}
-  .agent-card,.panel{background:linear-gradient(180deg,rgba(17,24,39,.92),rgba(10,14,22,.96));border:1px solid #1f2a40;border-radius:12px;padding:16px}
-  .agent-card{cursor:pointer;position:relative;overflow:hidden}.agent-card:hover{border-color:var(--red);box-shadow:0 0 24px rgba(239,68,68,.16)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:12px}
+  .agent-card,.panel{background:linear-gradient(180deg,rgba(16,25,45,.95),rgba(10,16,30,.98));border:1px solid #1e2d4a;border-radius:12px;padding:15px}
+  .agent-card{cursor:pointer;transition:.15s}.agent-card:hover{border-color:#3b82f6;transform:translateY(-2px)}
+  .tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}.tag-chip{font-size:10px;font-weight:800;padding:2px 7px;border-radius:5px;background:#13213d;color:#93c5fd;border:1px solid #254073}
   .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
-  .pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;letter-spacing:.05em}
-  .on{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.45)}.off{background:rgba(239,68,68,.16);color:#f87171;border:1px solid rgba(239,68,68,.45)}
-  .btn-red,.panic-btn{background:linear-gradient(90deg,#991b1b,#dc2626);border:1px solid var(--red);color:#fff;font-weight:800;padding:8px 14px;border-radius:8px;cursor:pointer}
-  .btn-ghost{background:#121826;border:1px solid #2b3852;color:#e2e8f0;padding:8px 12px;border-radius:8px;cursor:pointer}
-  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px;margin-top:10px}.form-grid textarea{grid-column:1/-1;min-height:76px}
-  input,textarea,select{background:#070a10;border:1px solid #25324a;color:#fff;padding:10px 12px;border-radius:8px;width:100%}
-  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{padding:10px;border-bottom:1px solid #1a2438;text-align:left}th{color:var(--gold);font-size:11.5px;letter-spacing:.06em}
-  .modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:40;padding:16px;backdrop-filter:blur(6px)}
-  .fbi-wallet{width:min(820px,96vw);display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px;border-radius:18px;background:radial-gradient(circle at top,#242b3b,#06070a 75%);border:2px solid rgba(250,204,21,.6);box-shadow:0 30px 90px rgba(0,0,0,.9)}
-  .fbi-id-card{border-radius:14px;padding:18px;background:linear-gradient(150deg,#e2e8f0 0%,#64748b 52%,#1e293b 100%);color:#0b1120;display:flex;flex-direction:column;justify-content:space-between;min-height:320px}
+  .pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px}
+  .on{background:rgba(34,197,94,.16);color:#4ade80;border:1px solid rgba(34,197,94,.45)}.off{background:rgba(220,38,38,.18);color:#f87171;border:1px solid rgba(220,38,38,.45)}
+  .btn-blue{background:#2563eb;border:1px solid #3b82f6;color:#fff;font-weight:800;padding:7px 12px;border-radius:7px;cursor:pointer;font-size:12px}
+  .btn-red,.panic-btn{background:linear-gradient(90deg,#991b1b,#dc2626);border:1px solid #ef4444;color:#fff;font-weight:800;padding:8px 14px;border-radius:8px;cursor:pointer}
+  .btn-ghost{background:#121c30;border:1px solid #293b5e;color:#e2e8f0;padding:8px 12px;border-radius:8px;cursor:pointer}
+  .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:9px;margin-top:10px}.form-grid textarea{grid-column:1/-1;min-height:74px}
+  input,textarea,select{background:#070c17;border:1px solid #243554;color:#fff;padding:10px 12px;border-radius:8px;width:100%}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:10px}th,td{padding:10px;border-bottom:1px solid #1a2842;text-align:right}th{color:var(--gold);font-size:11.5px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:none;place-items:center;z-index:40;padding:16px}
+  .fbi-wallet{width:min(820px,96vw);display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:18px;border-radius:18px;background:radial-gradient(circle at top,#242b3b,#06070a 75%);border:2px solid rgba(250,204,21,.65)}
+  .fbi-id-card{border-radius:14px;padding:18px;background:linear-gradient(150deg,#e2e8f0 0%,#64748b 52%,#1e293b 100%);color:#0b1120;display:flex;flex-direction:column;justify-content:space-between;min-height:310px;text-align:left;direction:ltr}
   .fbi-banner{background:#090d16;color:#facc15;text-align:center;font-weight:900;letter-spacing:.28em;padding:8px;border-radius:6px;margin-bottom:12px}
   .fbi-fields{display:grid;gap:8px;font-size:13px;font-weight:900;border-top:1px solid rgba(9,13,22,.3);padding-top:12px}
-  .fbi-shield-side{border-radius:14px;padding:18px;background:#080b10;border:1px solid #28344d;display:grid;place-items:center;text-align:center;min-height:320px}
-  .fbi-shield{width:205px;padding:22px 14px;border-radius:28px 28px 95px 95px;background:linear-gradient(180deg,#fef08a 0%,#eab308 48%,#713f12 100%);color:#090d16;border:2px solid #fef9c3;box-shadow:0 0 35px rgba(250,204,21,.22)}
+  .fbi-shield-side{border-radius:14px;padding:18px;background:#080b10;border:1px solid #28344d;display:grid;place-items:center;text-align:center;min-height:310px}
+  .fbi-shield{width:205px;padding:22px 14px;border-radius:28px 28px 95px 95px;background:linear-gradient(180deg,#fef08a 0%,#eab308 48%,#713f12 100%);color:#090d16;border:2px solid #fef9c3}
   .fbi-shield-top{background:#090d16;color:#facc15;font-weight:900;font-size:24px;letter-spacing:.18em;padding:6px 10px;border-radius:8px;margin-bottom:10px}
   .wallet-actions{grid-column:1/-1;display:flex;justify-content:flex-end;gap:8px}
-  .alert-overlay{position:fixed;inset:0;background:radial-gradient(circle,#991b1b 0%,#450a0a 75%);z-index:99;display:none;place-items:center;text-align:center;padding:24px;color:#fff;animation:pulseRed 1.4s infinite}
-  @keyframes pulseRed{0%,100%{box-shadow:inset 0 0 0 0 rgba(250,204,21,0)}50%{box-shadow:inset 0 0 120px rgba(250,204,21,.25)}}
-  .alert-timer{font-size:54px;font-weight:900;margin:14px 0;color:#fde047;letter-spacing:.08em}
-  .radio-wrap{display:grid;grid-template-columns:300px 1fr;gap:20px;align-items:start}
-  .handset{width:280px;margin:80px auto 0;background:linear-gradient(#1f2633,#0d1118);border:2px solid #334155;border-radius:24px;padding:16px 16px 22px;position:relative}
-  .antenna{width:16px;height:86px;background:#07090d;border:1px solid #334155;border-radius:8px 8px 0 0;margin:-100px auto 10px 22px}
-  .r-screen{background:#071b12;border:2px solid #166534;border-radius:10px;padding:12px;color:#4ade80;font-family:ui-monospace,monospace;text-align:center;margin-bottom:12px}
-  .wave{display:flex;gap:3px;justify-content:center;align-items:flex-end;height:22px;margin-top:8px}.wave i{display:block;width:4px;height:7px;background:#4ade80;border-radius:2px;animation:eq .9s infinite ease-in-out}
-  .wave i:nth-child(2){animation-delay:.15s}.wave i:nth-child(3){animation-delay:.3s}.wave i:nth-child(4){animation-delay:.45s}
-  @keyframes eq{0%,100%{height:6px}50%{height:22px}}
-  .ptt{width:100%;height:56px;border:0;border-radius:12px;background:linear-gradient(180deg,#ef4444,#991b1b);color:#fff;font-weight:900;cursor:pointer}
-  @media(max-width:860px){.radio-wrap,.fbi-wallet{grid-template-columns:1fr}body{flex-direction:column}.sidebar{width:100%;height:auto;position:static;border-right:0;border-bottom:1px solid var(--line)}}
+  .alert-overlay{position:fixed;inset:0;background:radial-gradient(circle,#991b1b 0%,#450a0a 75%);z-index:99;display:none;place-items:center;text-align:center;padding:24px;color:#fff;animation:pulseRed 1.2s infinite}
+  @keyframes pulseRed{0%,100%{box-shadow:inset 0 0 0 0 rgba(250,204,21,0)}50%{box-shadow:inset 0 0 140px rgba(250,204,21,.3)}}
+  .alert-timer{font-size:54px;font-weight:900;margin:14px 0;color:#fde047}
+  @media(max-width:860px){.fbi-wallet{grid-template-columns:1fr}body{flex-direction:column}.sidebar{width:100%;height:auto;position:static;border-left:0;border-bottom:1px solid var(--line)}}
 </style></head><body>
   <aside id="sidebar" class="sidebar">
-    <div class="brand">FBI COMMAND HUD</div>
+    <div class="brand">FBI COMMAND • MDT</div>
     <nav id="nav">
-      <button class="nav-item active" data-sec="directory">👮 <span>Federal Directory</span></button>
-      <button class="nav-item" data-sec="command">🏛️ <span>General Command</span></button>
-      <button class="nav-item" data-sec="investigation">🔎 <span>Investigation Division</span></button>
-      <button class="nav-item" data-sec="reports">📑 <span>Reports Center</span></button>
-      <button class="nav-item" data-sec="tasks">📋 <span>Task Assignment</span></button>
-      <button class="nav-item" data-sec="equipment">📦 <span>Equipment & Inventory</span></button>
-      <button class="nav-item" data-sec="records">🗄️ <span>Records Center</span></button>
-      <button class="nav-item" data-sec="comms">📡 <span>Communications & Radio</span></button>
-      <button class="nav-item" data-sec="academy">🎓 <span>Training Academy</span></button>
-      <button class="nav-item" data-sec="intel">🧠 <span>Intelligence & Analysis</span></button>
-      <button class="nav-item" data-sec="field">🚔 <span>Field Operations</span></button>
-      <button class="nav-item" data-sec="files">📎 <span>Document & File Center</span></button>
-      <button class="nav-item" data-sec="support">🛎️ <span>Support & Services</span></button>
-      <button class="nav-item" data-sec="security">⚙️ <span>System & Security</span></button>
+      <button class="nav-item active" data-sec="directory">👮 <span>إدارة المنتسبين (Roster)</span></button>
+      <button class="nav-item" data-sec="agency">🔗 <span>التواصل الذاتي (القطاعات)</span></button>
+      <button class="nav-item" data-sec="investigation">🔎 <span>القضايا والتحقيقات</span></button>
+      <button class="nav-item" data-sec="reports">📑 <span>مركز التقارير</span></button>
+      <button class="nav-item" data-sec="tasks">📋 <span>توزيع المهام</span></button>
+      <button class="nav-item" data-sec="equipment">📦 <span>العتاد والمخزون</span></button>
+      <button class="nav-item" data-sec="records">🗄️ <span>السجلات والمطلوبين</span></button>
+      <button class="nav-item" data-sec="comms">📡 <span>الراديو التكتيكي</span></button>
+      <button class="nav-item" data-sec="field">🚔 <span>العمليات الميدانية</span></button>
+      <button class="nav-item" data-sec="files">📎 <span>مركز الملفات والأدلة</span></button>
+      <button class="nav-item" data-sec="security">⚙️ <span>الأمان وسجل الدخول</span></button>
     </nav>
     <div class="side-foot">
       <div id="meInfo" class="me-info"></div>
-      <button id="dutyBtn" class="btn-ghost" type="button">Toggle Duty</button>
-      <button id="logoutBtn" class="btn-red" type="button">Sign Out</button>
+      <button id="dutyBtn" class="btn-ghost" type="button">تبديل حالة الخدمة</button>
+      <button id="logoutBtn" class="btn-red" type="button">تسجيل الخروج</button>
     </div>
   </aside>
   <div class="main">
-    <div class="telemetry">
-      <div><span class="dot"></span><strong>AES-256 / RBAC ACTIVE</strong> • NATIONAL CONTROL</div>
-      <div id="clock"></div>
-    </div>
     <header class="topbar">
       <button id="toggleSide" class="btn-ghost" type="button">☰</button>
-      <input id="globalSearch" class="search" placeholder="Global search: badges, agents, units..." />
-      <button id="triggerAlert" class="panic-btn" type="button">🚨 GLOBAL EMERGENCY</button>
+      <input id="globalSearch" class="search" placeholder="بحث في المنتسبين، الباج، القسم..." />
+      <button id="triggerAlert" class="panic-btn" type="button">🚨 طوارئ عامة للكل</button>
     </header>
     <main id="view" class="content"></main>
   </div>
   <div id="badgeModal" class="modal" style="display:none" onclick="if(event.target===this)this.style.display='none'"><div id="badgeCard"></div></div>
   <div id="alertOverlay" class="alert-overlay" style="display:none">
     <div>
-      <div style="letter-spacing:.25em;font-weight:900;color:#fde047">FEDERAL CODE RED</div>
+      <div style="letter-spacing:.2em;font-weight:900;color:#fde047">BROADCAST TO ALL UNITS</div>
       <h1 style="font-size:36px;margin:6px 0">🚨 GLOBAL EMERGENCY ALERT</h1>
       <p id="alertMsg" style="font-size:19px"></p>
       <div id="alertTimer" class="alert-timer">10:00</div>
@@ -692,8 +707,8 @@ app.get("/overview", async (req, res) => {
     </div>
   </div>
 <script>
-let ME = null, alertInterval = null, sirenCtx = null, sirenTimer = null, sirenActive = false, audioUnlocked = false;
-setInterval(() => { clock.textContent = new Date().toISOString().replace("T"," ").slice(0,19) + " UTC"; }, 1000);
+let ME = null, alertInterval = null, lastAlertId = null, sirenCtx = null, sirenTimer = null, sirenActive = false, audioUnlocked = false;
+if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(()=>{});
 function unlockAudio(){audioUnlocked=true;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!sirenCtx)sirenCtx=new C();if(sirenCtx.state==="suspended")sirenCtx.resume().catch(()=>{});}catch(_){}}
 function playSirenPulse(){if(!sirenCtx||sirenCtx.state!=="running")return;const t=sirenCtx.currentTime,o=sirenCtx.createOscillator(),g=sirenCtx.createGain();o.type="sawtooth";o.frequency.setValueAtTime(620,t);o.frequency.exponentialRampToValueAtTime(1180,t+.55);o.frequency.exponentialRampToValueAtTime(620,t+1.1);g.gain.setValueAtTime(.001,t);g.gain.linearRampToValueAtTime(.14,t+.08);g.gain.exponentialRampToValueAtTime(.001,t+1.15);o.connect(g);g.connect(sirenCtx.destination);o.start(t);o.stop(t+1.18);}
 async function startSiren(){if(sirenActive)return;sirenActive=true;try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;if(!sirenCtx)sirenCtx=new C();if(sirenCtx.state==="suspended")await sirenCtx.resume();playSirenPulse();sirenTimer=setInterval(playSirenPulse,1300);enableAudioBtn.style.display="none";}catch(_){enableAudioBtn.style.display="inline-block";}}
@@ -711,55 +726,71 @@ const openBadge = a => {
 async function renderDirectory(q=""){
   const {rows=[]}=await api("/api/directory");
   const list=rows.filter(a=>JSON.stringify(a).toLowerCase().includes(q.toLowerCase()));
-  const onDuty=rows.filter(a=>a.duty_status==="ON_DUTY").length;
-  view.innerHTML='<div class="stats"><div class="stat">TOTAL AGENTS<b>'+rows.length+'</b></div><div class="stat">ON DUTY<b>'+onDuty+'</b></div><div class="stat">CLEARANCE<b>'+ME.role+'</b></div></div>'
-    +'<div class="grid">'+list.map((a,i)=>'<div class="agent-card" data-i="'+i+'"><div class="row"><strong>'+(a.full_name||a.username)+'</strong><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span></div><div style="color:var(--muted);font-size:12px;margin-top:6px">🎖️ '+a.role+' • '+a.division+'</div><div style="font-size:12px;margin-top:10px;color:var(--gold)">🕵🏽 '+a.badge_number+' &nbsp;|&nbsp; 📟 '+a.agent_code+'</div></div>').join("")+'</div>';
+  view.innerHTML='<div class="panel"><div class="row"><h3>👮 Officers & Agents Roster</h3><span class="tag-chip">'+list.length+' ACTIVE</span></div>'
+    +'<div class="grid" style="margin-top:12px">'+list.map((a,i)=>'<div class="agent-card" data-i="'+i+'"><div class="row"><strong>'+(a.full_name||a.username)+'</strong><span class="pill '+(a.duty_status==='ON_DUTY'?'on':'off')+'">'+a.duty_status+'</span></div>'
+    +'<div style="color:var(--muted);font-size:12px;margin-top:6px">🎖️ '+a.role+' • '+a.division+'</div>'
+    +'<div style="font-size:12px;margin-top:8px;color:var(--gold)">🕵🏽 '+a.badge_number+' | 📟 '+a.agent_code+'</div>'
+    +'<div class="tags"><span class="tag-chip">FBI</span><span class="tag-chip">DOJ</span><span class="tag-chip">MDT</span></div>'
+    +'<div class="row" style="margin-top:12px"><small style="color:var(--muted)">اضغط لفتح الباج</small><button class="btn-blue" type="button">Details</button></div></div>').join("")+'</div></div>';
   document.querySelectorAll(".agent-card").forEach(el=>el.onclick=()=>openBadge(list[el.dataset.i]));
+}
+async function renderAgency(){
+  const {rows=[]}=await api("/api/agency-links");
+  view.innerHTML='<div class="panel"><h3>🔗 التواصل الذاتي مع القطاعات (العدل، الشرطة، الاستخبارات، الطوارئ)</h3>'
+    +'<form id="agf" class="form-grid">'
+    +'<select name="sector"><option>العدل / DOJ</option><option>الشرطة / Police</option><option>الاستخبارات / Intel</option><option>الطوارئ الطبية / EMS</option><option>الوحدات التكتيكية / SWAT</option></select>'
+    +'<select name="priority"><option>HIGH</option><option>CRITICAL</option><option>NORMAL</option></select>'
+    +'<textarea name="message" placeholder="اكتب بلاغ أو تنسيق مشترك مع القطاع..." required></textarea>'
+    +'<button class="btn-blue">إرسال للقطاع</button></form>'
+    +'<table><thead><tr><th>القطاع</th><th>الأولوية</th><th>المرسل</th><th>البلاغ</th><th>الحالة</th></tr></thead><tbody>'
+    +rows.map(x=>'<tr><td>'+x.sector+'</td><td>'+x.priority+'</td><td>'+x.sender_username+'</td><td>'+x.message+'</td><td>'+x.status+'</td></tr>').join("")+'</tbody></table></div>';
+  agf.onsubmit=async e=>{e.preventDefault();await api("/api/agency-links",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(agf)))});renderAgency();};
 }
 async function openSec(sec){
   if(sec==="directory")return renderDirectory(globalSearch.value);
+  if(sec==="agency")return renderAgency();
   if(sec==="investigation"){
     const {rows=[]}=await api("/api/cases");
-    view.innerHTML='<div class="panel"><h3>🔎 Investigation Division</h3><form id="cf" class="form-grid"><input name="title" placeholder="Case Title" required/><input name="related_persons" placeholder="Subjects"/><textarea name="details" placeholder="Details"></textarea><button class="btn-red">Open Case</button></form><table><thead><tr><th>Case #</th><th>Title</th><th>Status</th></tr></thead><tbody>'+rows.map(c=>'<tr><td>'+c.case_number+'</td><td>'+c.title+'</td><td>'+c.status+'</td></tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>🔎 القضايا والتحقيقات</h3><form id="cf" class="form-grid"><input name="title" placeholder="عنوان القضية" required/><input name="related_persons" placeholder="الأطراف"/><textarea name="details" placeholder="التفاصيل"></textarea><button class="btn-blue">فتح قضية</button></form><table><thead><tr><th>الرقم</th><th>العنوان</th><th>الحالة</th></tr></thead><tbody>'+rows.map(c=>'<tr><td>'+c.case_number+'</td><td>'+c.title+'</td><td>'+c.status+'</td></tr>').join("")+'</tbody></table></div>';
     cf.onsubmit=async e=>{e.preventDefault();await api("/api/cases",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(cf)))});openSec(sec);};return;
   }
   if(sec==="reports"){
     const {rows=[]}=await api("/api/reports");const canReview=["OWNER","DIRECTOR","DEPUTY_DIRECTOR","DEPARTMENT_HEAD","SUPERVISOR"].includes(ME.role);
-    view.innerHTML='<div class="panel"><h3>📑 Reports Center</h3><form id="rf" class="form-grid"><input name="title" placeholder="Title" required/><select name="report_type"><option>Incident Report</option><option>Daily Report</option><option>Weekly Report</option></select><textarea name="details" placeholder="Summary"></textarea><button class="btn-red">Submit</button></form><table><thead><tr><th>#</th><th>Title</th><th>Type</th><th>Status</th>'+(canReview?'<th>Action</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.report_number+'</td><td>'+r.title+'</td><td>'+r.report_type+'</td><td>'+r.status+'</td>'+(canReview?'<td><button class="btn-ghost" onclick="setRpt('+r.id+',\\'APPROVED\\')">Approve</button></td>':'')+'</tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>📑 مركز التقارير</h3><form id="rf" class="form-grid"><input name="title" placeholder="عنوان التقرير" required/><select name="report_type"><option>Incident Report</option><option>Daily Report</option><option>Weekly Report</option></select><textarea name="details" placeholder="الملخص"></textarea><button class="btn-blue">إرسال</button></form><table><thead><tr><th>الرقم</th><th>العنوان</th><th>النوع</th><th>الحالة</th>'+(canReview?'<th>اعتماد</th>':'')+'</tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.report_number+'</td><td>'+r.title+'</td><td>'+r.report_type+'</td><td>'+r.status+'</td>'+(canReview?'<td><button class="btn-ghost" onclick="setRpt('+r.id+',\\'APPROVED\\')">اعتماد</button></td>':'')+'</tr>').join("")+'</tbody></table></div>';
     rf.onsubmit=async e=>{e.preventDefault();await api("/api/reports",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(rf)))});openSec(sec);};return;
   }
-  if(sec==="tasks"||sec==="support"){
+  if(sec==="tasks"){
     const [{rows=[]},{rows:users=[]}]=await Promise.all([api("/api/tasks"),api("/api/directory")]);
-    view.innerHTML='<div class="panel"><h3>📋 Task Assignment</h3><form id="tf" class="form-grid"><input name="title" placeholder="Task" required/><select name="assigned_to">'+users.map(u=>'<option value="'+u.id+'">'+(u.full_name||u.username)+'</option>').join("")+'</select><select name="priority"><option>LOW</option><option selected>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><button class="btn-red">Assign</button></form><table><thead><tr><th>Task</th><th>Priority</th><th>Status</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+t.title+'</td><td>'+t.priority+'</td><td>'+t.status+'</td></tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>📋 توزيع المهام</h3><form id="tf" class="form-grid"><input name="title" placeholder="المهمة" required/><select name="assigned_to">'+users.map(u=>'<option value="'+u.id+'">'+(u.full_name||u.username)+'</option>').join("")+'</select><select name="priority"><option>LOW</option><option selected>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><button class="btn-blue">إسناد</button></form><table><thead><tr><th>المهمة</th><th>الأولوية</th><th>الحالة</th></tr></thead><tbody>'+rows.map(t=>'<tr><td>'+t.title+'</td><td>'+t.priority+'</td><td>'+t.status+'</td></tr>').join("")+'</tbody></table></div>';
     tf.onsubmit=async e=>{e.preventDefault();await api("/api/tasks",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(tf)))});openSec(sec);};return;
   }
   if(sec==="equipment"){
     const {rows=[]}=await api("/api/equipment");const isOwner=ME.role==="OWNER";
-    view.innerHTML='<div class="panel"><h3>📦 Equipment & Inventory '+(isOwner?'(OWNER)':'(READ-ONLY)')+'</h3>'+(isOwner?'<form id="ef" class="form-grid"><input name="name" placeholder="Asset Name" required/><input name="category" placeholder="Category" required/><button class="btn-red">Add Asset</button></form>':'')+'<table><thead><tr><th>Code</th><th>Name</th><th>Category</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.asset_code+'</td><td>'+x.name+'</td><td>'+x.category+'</td></tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>📦 العتاد والمخزون</h3>'+(isOwner?'<form id="ef" class="form-grid"><input name="name" placeholder="اسم العتاد" required/><input name="category" placeholder="الفئة" required/><button class="btn-blue">إضافة</button></form>':'')+'<table><thead><tr><th>الكود</th><th>الاسم</th><th>الفئة</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.asset_code+'</td><td>'+x.name+'</td><td>'+x.category+'</td></tr>').join("")+'</tbody></table></div>';
     if(isOwner&&document.getElementById("ef"))ef.onsubmit=async e=>{e.preventDefault();await api("/api/equipment",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(ef)))});openSec(sec);};return;
   }
-  if(sec==="records"||sec==="intel"){
+  if(sec==="records"){
     const {rows=[]}=await api("/api/records");
-    view.innerHTML='<div class="panel"><h3>🗄️ Records & Intelligence</h3><form id="rcf" class="form-grid"><select name="category"><option>PERSON</option><option>VEHICLE</option><option>WANTED</option><option>EVIDENCE</option></select><input name="subject_name" placeholder="Subject" required/><textarea name="summary" placeholder="Intel Summary"></textarea><button class="btn-red">Save</button></form><table><thead><tr><th>Code</th><th>Category</th><th>Subject</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.record_code+'</td><td>'+r.category+'</td><td>'+r.subject_name+'</td></tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>🗄️ السجلات والمطلوبين</h3><form id="rcf" class="form-grid"><select name="category"><option>PERSON</option><option>VEHICLE</option><option>WANTED</option><option>EVIDENCE</option></select><input name="subject_name" placeholder="الاسم / اللوحة" required/><textarea name="summary" placeholder="التفاصيل"></textarea><button class="btn-blue">حفظ</button></form><table><thead><tr><th>الكود</th><th>الفئة</th><th>الاسم</th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+r.record_code+'</td><td>'+r.category+'</td><td>'+r.subject_name+'</td></tr>').join("")+'</tbody></table></div>';
     rcf.onsubmit=async e=>{e.preventDefault();await api("/api/records",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(rcf)))});openSec(sec);};return;
   }
   if(sec==="comms"){
     const {rows=[]}=await api("/api/radio");
-    view.innerHTML='<div class="radio-wrap"><div class="handset"><div class="antenna"></div><div class="r-screen"><div style="font-size:11px;font-weight:800">راديو مكتب التحقيقات العامه</div><div style="font-size:24px;font-weight:900;margin:6px 0">154.920</div><div class="wave"><i></i><i></i><i></i><i></i></div></div><button class="ptt" type="button">PUSH TO TALK</button></div><div class="panel"><h3>📡 Tactical Radio</h3><form id="rdf" class="row"><input name="m" placeholder="Transmit..." required style="flex:1"/><button class="btn-red">Send</button></form>'+rows.map(x=>'<div style="padding:8px;border-bottom:1px solid #1a2438"><strong>'+x.sender_username+'</strong>: '+x.message+'</div>').join("")+'</div></div>';
+    view.innerHTML='<div class="panel"><h3>📡 الراديو التكتيكي</h3><form id="rdf" class="row"><input name="m" placeholder="بث رسالة..." required style="flex:1"/><button class="btn-blue">إرسال</button></form>'+rows.map(x=>'<div style="padding:8px;border-bottom:1px solid #1a2842"><strong>'+x.sender_username+'</strong>: '+x.message+'</div>').join("")+'</div>';
     rdf.onsubmit=async e=>{e.preventDefault();await api("/api/radio",{method:"POST",body:JSON.stringify({channel:"CH-1 OPS",message:rdf.m.value})});openSec(sec);};return;
   }
-  if(sec==="field"||sec==="command"){
+  if(sec==="field"){
     const {rows=[]}=await api("/api/field-ops");
-    view.innerHTML='<div class="panel"><h3>🚔 '+sec.toUpperCase()+'</h3><form id="opf" class="form-grid"><input name="sector" placeholder="Sector" required/><input name="objective" placeholder="Objective" required/><button class="btn-red">Deploy</button></form><table><thead><tr><th>Code</th><th>Sector</th><th>Lead</th><th>Status</th></tr></thead><tbody>'+rows.map(o=>'<tr><td>'+o.op_code+'</td><td>'+o.sector+'</td><td>'+o.lead_agent+'</td><td>'+o.status+'</td></tr>').join("")+'</tbody></table></div>';
+    view.innerHTML='<div class="panel"><h3>🚔 العمليات الميدانية</h3><form id="opf" class="form-grid"><input name="sector" placeholder="القطاع" required/><input name="objective" placeholder="الهدف" required/><button class="btn-blue">تفعيل</button></form><table><thead><tr><th>الكود</th><th>القطاع</th><th>القائد</th><th>الحالة</th></tr></thead><tbody>'+rows.map(o=>'<tr><td>'+o.op_code+'</td><td>'+o.sector+'</td><td>'+o.lead_agent+'</td><td>'+o.status+'</td></tr>').join("")+'</tbody></table></div>';
     opf.onsubmit=async e=>{e.preventDefault();await api("/api/field-ops",{method:"POST",body:JSON.stringify(Object.fromEntries(new FormData(opf)))});openSec(sec);};return;
   }
-  if(sec==="files"||sec==="academy"){
+  if(sec==="files"){
     const {rows=[]}=await api("/api/files");
-    view.innerHTML='<div class="panel"><h3>📎 Files & Academy (Images / PDF / Audio)</h3><div class="row"><input id="fp" type="file" accept="image/*,application/pdf,audio/*" style="max-width:340px"/><button id="up" class="btn-red">Upload</button></div>'+rows.map(f=>'<div style="padding:9px;border-bottom:1px solid #1a2438"><strong>'+f.file_name+'</strong> — <a href="/api/files/'+f.id+'/raw" target="_blank" style="color:var(--gold)">Open / Play</a></div>').join("")+'</div>';
+    view.innerHTML='<div class="panel"><h3>📎 مركز الملفات والأدلة</h3><div class="row"><input id="fp" type="file" accept="image/*,application/pdf,audio/*" style="max-width:340px"/><button id="up" class="btn-blue">رفع</button></div>'+rows.map(f=>'<div style="padding:9px;border-bottom:1px solid #1a2842"><strong>'+f.file_name+'</strong> — <a href="/api/files/'+f.id+'/raw" target="_blank" style="color:var(--gold)">فتح</a></div>').join("")+'</div>';
     up.onclick=async()=>{const f=fp.files?.[0];if(!f)return;const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(f);});await api("/api/files/upload",{method:"POST",body:JSON.stringify({file_name:f.name,mime_type:f.type,base64_data:b64})});openSec(sec);};return;
   }
   const {rows=[]}=await api("/api/security/login-history");
-  view.innerHTML='<div class="panel"><h3>⚙️ System & Security Logs</h3><table><thead><tr><th>User</th><th>Result</th><th>IP</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+l.username+'</td><td>'+(l.success?'SUCCESS':'FAILED')+'</td><td>'+(l.ip_address||'-')+'</td></tr>').join("")+'</tbody></table></div>';
+  view.innerHTML='<div class="panel"><h3>⚙️ سجل الدخول والأمان</h3><table><thead><tr><th>المستخدم</th><th>النتيجة</th><th>IP</th></tr></thead><tbody>'+rows.map(l=>'<tr><td>'+l.username+'</td><td>'+(l.success?'SUCCESS':'FAILED')+'</td><td>'+(l.ip_address||'-')+'</td></tr>').join("")+'</tbody></table></div>';
 }
 window.setRpt=async(id,status)=>{await api("/api/reports/"+id+"/status",{method:"PATCH",body:JSON.stringify({status})});openSec("reports");};
 (async()=>{
@@ -769,19 +800,28 @@ window.setRpt=async(id,status)=>{await api("/api/reports/"+id+"/status",{method:
   logoutBtn.onclick=async()=>{await api("/api/auth/logout",{method:"POST"});location.href="/";};
   toggleSide.onclick=()=>sidebar.classList.toggle("collapsed");
   globalSearch.oninput=e=>renderDirectory(e.target.value);
-  triggerAlert.onclick=async()=>{unlockAudio();const m=prompt("Alert message:","CODE RED — ALL UNITS RESPOND");if(m)await api("/api/emergency/trigger",{method:"POST",body:JSON.stringify({message:m})}).catch(e=>alert(e.message));};
+  triggerAlert.onclick=async()=>{unlockAudio();const m=prompt("نص نداء الطوارئ للجميع:","CODE RED — ALL UNITS RESPOND");if(m)await api("/api/emergency/trigger",{method:"POST",body:JSON.stringify({message:m})}).catch(e=>alert(e.message));};
   enableAudioBtn.onclick=()=>{unlockAudio();startSiren();};
   stopAlertBtn.onclick=async()=>{stopSiren();await api("/api/emergency/stop",{method:"POST"}).catch(e=>alert(e.message));};
   document.querySelectorAll(".nav-item").forEach(b=>b.onclick=()=>{document.querySelectorAll(".nav-item").forEach(x=>x.classList.remove("active"));b.classList.add("active");openSec(b.dataset.sec);});
   const es=new EventSource("/api/emergency/stream");
   es.onmessage=ev=>{
-    const {active}=JSON.parse(ev.data);clearInterval(alertInterval);
-    if(!active){stopSiren();alertOverlay.style.display="none";return;}
-    alertOverlay.style.display="grid";alertMsg.textContent=active.message;alertActor.textContent="By: "+active.triggered_by_name;
-    if(audioUnlocked)startSiren();else enableAudioBtn.style.display="inline-block";
-    const end=new Date(active.expires_at).getTime();
-    const tick=()=>{const s=Math.max(0,Math.floor((end-Date.now())/1000));alertTimer.textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0){clearInterval(alertInterval);stopSiren();alertOverlay.style.display="none";}};
-    tick();alertInterval=setInterval(tick,1000);
+    const payload=JSON.parse(ev.data);
+    if(payload.type==="alert"){
+      const active=payload.active;clearInterval(alertInterval);
+      if(!active){stopSiren();lastAlertId=null;alertOverlay.style.display="none";return;}
+      alertOverlay.style.display="grid";alertMsg.textContent=active.message;alertActor.textContent="By: "+active.triggered_by_name;
+      if(lastAlertId!==active.id){
+        lastAlertId=active.id;
+        if("Notification" in window && Notification.permission==="granted"){
+          try{new Notification("🚨 FBI EMERGENCY ALERT",{body:active.message});}catch(_){}
+        }
+      }
+      if(audioUnlocked)startSiren();else enableAudioBtn.style.display="inline-block";
+      const end=new Date(active.expires_at).getTime();
+      const tick=()=>{const s=Math.max(0,Math.floor((end-Date.now())/1000));alertTimer.textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");if(s<=0){clearInterval(alertInterval);stopSiren();alertOverlay.style.display="none";}};
+      tick();alertInterval=setInterval(tick,1000);
+    }
   };
   openSec("directory");
 })();
