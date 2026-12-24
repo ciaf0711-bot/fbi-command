@@ -19,7 +19,6 @@ html, body {
 }
 body { display: flex; }
 
-/* Sidebar */
 .sidebar {
   width: 265px;
   background: #080a0f;
@@ -35,8 +34,7 @@ body { display: flex; }
   flex-shrink: 0;
 }
 .sidebar.collapsed { width: 74px; }
-.sidebar.collapsed span,
-.sidebar.collapsed .me-info { display: none; }
+.sidebar.collapsed span, .sidebar.collapsed .me-info { display: none; }
 .brand {
   color: var(--gold);
   font-weight: 900;
@@ -62,8 +60,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
   font-size: 13px;
   font-weight: 600;
 }
-.nav-item.active,
-.nav-item:hover {
+.nav-item.active, .nav-item:hover {
   background: rgba(239, 68, 68, 0.16);
   color: #fff;
   border-color: var(--line);
@@ -77,8 +74,6 @@ nav { display: flex; flex-direction: column; gap: 4px; }
   padding-top: 12px;
 }
 .me-info { font-size: 12px; color: var(--muted); line-height: 1.45; }
-
-/* Main & Topbar */
 .main { flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); }
 .topbar {
   display: flex;
@@ -101,137 +96,83 @@ nav { display: flex; flex-direction: column; gap: 4px; }
   border-radius: 7px;
 }
 .content { padding: 18px; }
-
-/* MDT Grid & Cards (matching dark tactical reference) */
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
-  gap: 12px;
-}
-.agent-card, .panel {
-  background: var(--card);
-  border: 1px solid #1f2738;
-  border-radius: 10px;
-  padding: 15px;
-}
-.agent-card { cursor: pointer; transition: border-color 0.15s ease, transform 0.1s ease; }
-.agent-card:hover { border-color: var(--red); transform: translateY(-1px); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)); gap: 12px; }
+.agent-card, .panel { background: var(--card); border: 1px solid #1f2738; border-radius: 10px; padding: 15px; }
+.agent-card { cursor: pointer; transition: border-color 0.15s ease; }
+.agent-card:hover { border-color: var(--red); }
 .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
 .on { background: rgba(34, 197, 94, 0.16); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.4); }
 .off { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
-
-.btn-red, .panic-btn {
-  background: #b91c1c;
-  border: 1px solid var(--red);
-  color: #fff;
-  font-weight: 700;
-  padding: 8px 13px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-.btn-ghost {
-  background: #151b27;
-  border: 1px solid #2a354b;
-  color: #e2e8f0;
-  padding: 8px 12px;
-  border-radius: 7px;
-  cursor: pointer;
-}
+.btn-red, .panic-btn { background: #b91c1c; border: 1px solid var(--red); color: #fff; font-weight: 700; padding: 8px 13px; border-radius: 7px; cursor: pointer; }
+.btn-ghost { background: #151b27; border: 1px solid #2a354b; color: #e2e8f0; padding: 8px 12px; border-radius: 7px; cursor: pointer; }
 .form-grid { display: grid; gap: 8px; margin-bottom: 14px; }
-input, textarea, select {
-  background: #0b0e15;
-  border: 1px solid #263147;
-  color: #fff;
-  padding: 9px 11px;
-  border-radius: 7px;
-  width: 100%;
-}
+input, textarea, select { background: #0b0e15; border: 1px solid #263147; color: #fff; padding: 9px 11px; border-radius: 7px; width: 100%; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 th, td { padding: 9px; border-bottom: 1px solid #1d2535; text-align: left; }
 
-/* Modals & Emergency Overlay (MUST default to display: none) */
-.modal {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.82);
-  display: none;
-  place-items: center;
-  z-index: 40;
-  padding: 16px;
-}
+.modal { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.82); display: none; place-items: center; z-index: 40; padding: 16px; }
 .modal.open { display: grid; }
-.badge-card {
-  width: min(440px, 95vw);
-  background: #0c0f16;
-  border: 1.5px solid var(--red);
-  border-radius: 14px;
-  padding: 22px;
-}
-.alert-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(127, 29, 29, 0.97);
-  z-index: 99;
-  display: none;
-  place-items: center;
-  text-align: center;
-  padding: 24px;
-  color: #fff;
-}
+.alert-overlay { position: fixed; inset: 0; background: rgba(127, 29, 29, 0.97); z-index: 99; display: none; place-items: center; text-align: center; padding: 24px; color: #fff; }
 .alert-overlay.active { display: grid; }
 .alert-h1 { font-size: 34px; margin: 0; color: #fff; }
 .alert-p { font-size: 18px; color: #fee2e2; }
 .alert-timer { font-size: 48px; font-weight: 900; margin: 12px 0; color: #fde047; }
 
+/* FBI Leather Wallet & Badge Modal */
+.fbi-wallet {
+  width: min(780px, 96vw);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: radial-gradient(circle at top, #1f2430, #07080b 75%);
+  border: 2px solid rgba(239, 68, 68, 0.7);
+  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.85);
+}
+.fbi-id-card {
+  border-radius: 12px;
+  padding: 18px;
+  background: linear-gradient(155deg, #cbd5e1 0%, #64748b 48%, #334155 100%);
+  color: #0b1120;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 310px;
+}
+.fbi-seal {
+  width: 96px; height: 96px; margin: 0 auto 8px; border-radius: 50%;
+  background: radial-gradient(circle, #0f172a 58%, #eab308 62%, #ca8a04 100%);
+  border: 3px solid #facc15; display: grid; place-items: center;
+  color: #facc15; font-weight: 900; font-size: 11px; text-align: center;
+}
+.fbi-banner { background: #0f172a; color: #e2e8f0; text-align: center; font-weight: 900; letter-spacing: 0.22em; padding: 7px; border-radius: 4px; margin: 8px 0 12px; }
+.fbi-fields { display: grid; gap: 7px; font-size: 13px; font-weight: 800; border-top: 1px solid rgba(15, 23, 42, 0.35); padding-top: 10px; }
+.fbi-shield-side {
+  border-radius: 12px; padding: 18px;
+  background: repeating-linear-gradient(45deg, #0b0d12, #0b0d12 8px, #11151d 8px, #11151d 16px);
+  border: 1px solid #262f42; display: grid; place-items: center; text-align: center; min-height: 310px;
+}
+.fbi-shield {
+  width: 195px; padding: 20px 14px; border-radius: 26px 26px 90px 90px;
+  background: linear-gradient(180deg, #facc15 0%, #a16207 55%, #713f12 100%);
+  color: #0f172a; border: 2px solid #fef08a; box-shadow: 0 14px 35px rgba(0, 0, 0, 0.65);
+}
+.fbi-shield-top { background: #0f172a; color: #facc15; font-weight: 900; font-size: 22px; letter-spacing: 0.14em; padding: 6px 10px; border-radius: 8px; margin-bottom: 10px; }
+.fbi-shield-sub { background: #0f172a; color: #facc15; font-weight: 800; font-size: 11px; padding: 5px 8px; border-radius: 999px; margin-top: 10px; }
+.wallet-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+
 /* Long Tactical Radio */
 .radio-wrap { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
-.handset {
-  width: 280px;
-  margin: 80px auto 0;
-  background: linear-gradient(#1f2530, #11151d);
-  border: 2px solid #374151;
-  border-radius: 24px;
-  padding: 16px 16px 22px;
-  position: relative;
-}
-.antenna {
-  width: 16px;
-  height: 86px;
-  background: #0b0d12;
-  border: 1px solid #384152;
-  border-radius: 8px 8px 0 0;
-  margin: -100px auto 10px 22px;
-}
-.r-screen {
-  background: #0b2217;
-  border: 2px solid #1e4d36;
-  border-radius: 10px;
-  padding: 12px;
-  color: #4ade80;
-  font-family: ui-monospace, monospace;
-  text-align: center;
-  margin-bottom: 12px;
-}
-.ptt {
-  width: 100%;
-  height: 58px;
-  border: 0;
-  border-radius: 12px;
-  background: #dc2626;
-  color: #fff;
-  font-weight: 900;
-  cursor: pointer;
-}
+.handset { width: 280px; margin: 80px auto 0; background: linear-gradient(#1f2530, #11151d); border: 2px solid #374151; border-radius: 24px; padding: 16px 16px 22px; position: relative; }
+.antenna { width: 16px; height: 86px; background: #0b0d12; border: 1px solid #384152; border-radius: 8px 8px 0 0; margin: -100px auto 10px 22px; }
+.r-screen { background: #0b2217; border: 2px solid #1e4d36; border-radius: 10px; padding: 12px; color: #4ade80; font-family: ui-monospace, monospace; text-align: center; margin-bottom: 12px; }
+.ptt { width: 100%; height: 58px; border: 0; border-radius: 12px; background: #dc2626; color: #fff; font-weight: 900; cursor: pointer; }
 
 @media (max-width: 860px) {
-  .radio-wrap { grid-template-columns: 1fr; }
+  .radio-wrap, .fbi-wallet { grid-template-columns: 1fr; }
   body { flex-direction: column; }
-  .sidebar {
-    width: 100%;
-    height: auto;
-    position: static;
-    border-right: 0;
-    border-bottom: 1px solid var(--line);
-  }
+  .sidebar { width: 100%; height: auto; position: static; border-right: 0; border-bottom: 1px solid var(--line); }
 }
